@@ -237,6 +237,9 @@ jobs:
     name: Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Keep the instrumented build and the coverage report on the same compiler.
+      RUSTUP_TOOLCHAIN: '1.99.1'
     # Posting or refreshing the PR coverage comment needs to create issue
     # comments on the pull request; everything else in this job only
     # needs the default read access, so the elevated permissions are
@@ -255,8 +258,7 @@ jobs:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch @ 2026-09-03
         with:
-          # Use a fixed compiler so the ratchet compares the same coverage instrumentation.
-          toolchain: 1.99.1
+          toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
           components: llvm-tools-preview
       - uses: taiki-e/install-action@84f5ac3124727fb3d284d4d22ee9ab3654fd09a6 # v2.87.7
         with:
