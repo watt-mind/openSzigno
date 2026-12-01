@@ -255,7 +255,8 @@ jobs:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch @ 2026-09-03
         with:
-          toolchain: stable
+          # Use a fixed compiler so the ratchet compares the same coverage instrumentation.
+          toolchain: 1.99.1
           components: llvm-tools-preview
       - uses: taiki-e/install-action@84f5ac3124727fb3d284d4d22ee9ab3654fd09a6 # v2.87.7
         with:
