@@ -394,12 +394,7 @@ pub fn good_ocsp(pki: &Pki) -> Vec<u8> {
 // ---------------------------------------------------------------------------
 
 pub fn binary() -> PathBuf {
-    let mut path = std::env::current_exe().expect("the test binary has a path");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join("openszigno")
+    PathBuf::from(env!("CARGO_BIN_EXE_openszigno"))
 }
 
 pub fn run(arguments: &[&str]) -> Output {
