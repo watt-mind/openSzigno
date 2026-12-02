@@ -343,3 +343,122 @@ fn a_built_document_serialises_the_documented_fields() {
         ]
     );
 }
+
+fn cegeljaras_profile() -> cegeljaras::Profile {
+    cegeljaras::Profile {
+        schema: cegeljaras::Schema::Y2026,
+        company: cegeljaras::Company {
+            form: Some(9),
+            name: Some("Minta & Társa Kft.".to_owned()),
+            seat: Some("1011 Budapest, Minta utca 1.".to_owned()),
+            ..cegeljaras::Company::default()
+        },
+        ack_email: Some("iroda@pelda.hu".to_owned()),
+    }
+}
+
+fn founding(documents: Vec<DocumentSpec>) -> DossierSpec {
+    DossierSpec {
+        title: "Bejegyzési kérelem".to_owned(),
+        ..spec(documents)
+    }
+}
+
+fn role(title: &str, bytes: &[u8], media_type: Option<&str>) -> DocumentSpec {
+    DocumentSpec {
+        media_type: media_type.map(str::to_owned),
+        ..document(title, bytes)
+    }
+}
+
+#[test]
+fn a_cegeljaras_dossier_uses_the_court_namespace_and_fixed_documents_id() {
+    let documents = vec![
+        role(cegeljaras::FORM_TITLE, b"<form/>", Some("text/xml")),
+        role("A létesítő okirat", b"%PDF-1.4\n", None),
+    ];
+    let extensions = [Some("xml".to_owned()), Some("pdf".to_owned())];
+    let dossier = build_cegeljaras(
+        &founding(documents),
+        &cegeljaras_profile(),
+        &extensions,
+        &Limits::default(),
+    )
+    .expect("a valid founding dossier builds");
+    let xml = text_of(&dossier);
+    assert!(xml.contains(
+        "<es:Dossier xmlns:es=\"http://www.e-cegjegyzek.hu/2026/e-cegeljaras#\" \
+         xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\" AckEmail=\"iroda@pelda.hu\">"
+    ));
+    assert!(xml.contains("<es:DossierProfile Id=\"dossier\" OBJREF=\"Object0\">"));
+    assert!(xml.contains("<es:Documents Id=\"Object0\">"));
+    assert!(
+        xml.contains(
+            "<es:Cégforma Custom=\"true\">9 - Korlátolt felelősségű társaság</es:Cégforma>"
+        )
+    );
+    assert!(xml.contains("<es:Cégnév Custom=\"true\">Minta &amp; Társa Kft.</es:Cégnév>"));
+    assert!(xml.contains("<es:MIME-Type type=\"text\" subtype=\"xml\" extension=\"xml\"/>"));
+    assert!(xml.contains("<es:MIME-Type type=\"application\" subtype=\"pdf\" extension=\"pdf\"/>"));
+    // The order the schema's sequence fixes.
+    let at = |needle: &str| xml.find(needle).expect(needle);
+    assert!(at("<es:CreationDate>") < at("<es:Cégforma"));
+    assert!(at("<es:Cégforma") < at("<es:Cégnév"));
+    assert!(at("<es:Cégnév") < at("<es:Cégszékhely"));
+    assert!(at("<es:Cégszékhely") < at("</es:DossierProfile>"));
+
+    let parsed = openszigno_core::parse(&dossier.bytes, &Limits::default())
+        .expect("the reader accepts the 2026 namespace without an allow-list");
+    assert_eq!(parsed.documents.len(), 2);
+    assert_eq!(parsed.documents[0].title, cegeljaras::FORM_TITLE);
+}
+
+#[test]
+fn a_cegeljaras_build_refuses_what_the_court_would() {
+    let limits = Limits::default();
+    let profile = cegeljaras_profile();
+    let pdf = || role("A létesítő okirat", b"%PDF", None);
+    let refused = |spec: DossierSpec, extensions: &[Option<String>]| {
+        build_cegeljaras(&spec, &profile, extensions, &limits)
+            .expect_err("refused")
+            .code()
+    };
+    let pdf_ext = [Some("pdf".to_owned())];
+
+    let mut wrong_title = founding(vec![pdf()]);
+    wrong_title.title = "Kft alapítása".to_owned();
+    assert_eq!(
+        refused(wrong_title, &pdf_ext),
+        ErrorCode::InvalidCegeljarasProfile
+    );
+    assert_eq!(
+        refused(
+            founding(vec![role("Alapító okirat", b"%PDF", None)]),
+            &pdf_ext
+        ),
+        ErrorCode::InvalidCegeljarasDocument
+    );
+    // No extension anywhere: the schema requires one, and nothing names a type.
+    assert_eq!(
+        refused(founding(vec![pdf()]), &[None]),
+        ErrorCode::UnknownMimeType
+    );
+    assert_eq!(
+        refused(
+            founding(vec![role("A létesítő okirat", b"x", Some("image/jpeg"))]),
+            &[Some("jpg".to_owned())]
+        ),
+        ErrorCode::InvalidCegeljarasDocument
+    );
+}
+
+#[test]
+fn the_default_build_is_unchanged_by_the_cegeljaras_profile() {
+    let dossier = built(vec![document("hello.txt", b"hello\n")]);
+    let xml = text_of(&dossier);
+    assert!(xml.contains(&format!(
+        "<es:Dossier xmlns:es=\"{}\" xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\">\n",
+        openszigno_core::ESZIGNO_NAMESPACE
+    )));
+    assert!(!xml.contains("Object0"));
+}
