@@ -3299,30 +3299,45 @@ Document titles never reach the output; a finding names documents by index.
 | --- | --- | --- |
 | `cegeljaras_schema` | The namespace is not the 2023 or 2026 e-cégeljárás one. | `passed` |
 | `procedure_title` | The dossier title is not one of the six procedure kinds. | `passed` |
-| `documents_id` | `Documents/@Id` is not `Object0`. | `passed`; `not_performed` for a non-UTF-8 dossier |
+| `documents_id` | `Documents/@Id` is not `Object0`, or no `Documents` element sits directly under the root. | `passed`; `not_performed` if the XML cannot be re-read (it is decoded as the parser does, UTF-8 or ISO-8859-2) |
 | `has_documents` | The dossier holds no document. | `passed` |
 | `single_form` | More than one document is titled `A kérelem formanyomtatványa`. | `passed`; `warning` with no form, `not_applicable` for `Egyéb beadvány` and `Hiánypótlás` |
 | `form_media_type` | The form is not declared `text/xml`. | `passed`; `not_applicable` without a form |
 | `document_roles` | A document title matches no attachment role of the schema. | `passed`; `not_performed` outside a court schema |
 | `media_types` | An attachment is not `text/plain`, PDF, es3, dosszie or ASiC. | `passed` |
 | `extension_declared` | A document declares no `extension`, which the schema requires. | `passed` |
-| `signed` | There is no dossier signature and some document has no signature of its own. | `passed`; `pending` with `--before-signing` and no signature |
+| `signed` | No dossier signature references `#Object0` (or the whole document, an empty `URI`), and some document has no signature of its own. | `passed`; `pending` with `--before-signing` and no signature |
 | `signature_level` | A dossier or document signature carries no `xades:SignatureTimeStamp` (it is XMLDSig, XAdES-BES or -EPES). | `passed`; `pending` as for `signed` |
 | `ocsp_checkable` | Never. | `not_performed`: run `verify --online` |
 | `dossier_size` | Never. | `warning` at 100 MB or more (the e-mail limit), else `passed` |
-| `document_size` | Never. | `warning` for a document over 25 MB, else `passed` |
-| `scan_resolution` | Never. | `warning` for a scanned PDF more than 30 dpi off 300, else `passed`; `not_applicable` without one |
-| `scan_black_and_white` | Never. | `warning` for a scanned PDF with grey or colour images, else `passed`; `not_applicable` without one |
+| `documents_decode` | A document's payload does not decode, or decodes to a size other than its declared `SourceSize`. | `passed`; `not_performed` for a document that is encrypted or uses a transform this command does not reverse |
+| `document_size` | Never. | `warning` for a document over 25 MB (its declared size, else its decoded length), else `passed`; see below for undetermined sizes |
+| `scan_resolution` | Never. | `warning` for a scanned PDF more than 30 dpi off 300, else `passed`; `not_applicable` without a PDF; see below for undetermined values |
+| `scan_black_and_white` | Never. | `warning` for a scanned PDF with grey or colour images, else `passed`; `not_applicable` without a PDF; see below for undetermined values |
 | `scan_blank_pages` | Never. | `not_performed`: blank pages are not detected |
+
+The size and scan rules never report `passed` for a document whose value
+they could not determine: a PDF that does not decode or does not start with
+`%PDF-` (it may be a scan), a scan whose page size is compressed away or
+whose images do not say their colour, or a document with neither a declared
+size nor a decodable payload. Such documents are listed under the finding's
+`undetermined` (the ones that miss the recommendation stay under
+`documents`). When nothing could be determined the finding is
+`not_performed`; when some documents were determined and none missed, it is
+a `warning` whose detail says the rest could not be determined.
 
 `signatures` lists each dossier and document signature with its `level`:
 `xmldsig`, `xades-bes`, `xades-epes`, `xades-t`, `xades-lt` (certificate and
 revocation values present) or `xades-a` (an archive timestamp present).
-`documents` lists each document's `index`, `media_type`, declared `bytes`,
-and for a PDF the heuristic `pdf` facts: `pages` (page objects visible in the
+`documents` lists each document's `index`, `media_type`, `bytes` (the
+declared `SourceSize`, else the decoded length, else `null`), and for a PDF
+the heuristic `pdf` facts: `pages` (page objects visible in the
 clear, `null` when they are compressed), `images`, `dpi` (the largest image's
 long edge over the first `MediaBox`'s), and `colour` (`black_and_white`,
-`grayscale`, `colour` or `unknown`). A PDF with images is treated as a scan.
+`grayscale`, `colour` or `unknown`). An `/ICCBased` colour space is read
+through its profile stream's `/N` (1 grey, 3 or 4 colour); a named or
+indirect colour space, or one image that does not say, leaves the document
+`unknown`, never `black_and_white`. A PDF with images is treated as a scan.
 
 `status` is `failed` when any finding failed (exit `8`), else
 `pending_signature` when a signature finding is pending, else `passed`

@@ -31,10 +31,14 @@ While the project is pre-1.0, the JSON envelope is versioned separately by its
   procedure title and `Documents Id`, attachment roles, at most one
   `text/xml` application form, the media-type whitelist, declared
   extensions, a dossier signature or one on every document at XAdES-T or
-  higher (classified from its elements, never verified), and as warnings
-  the 100 MB e-mail limit, the 25 MB per-document recommendation and
-  heuristic 300 dpi black-and-white scan checks for PDFs. A failed finding
-  exits with the new status 8.
+  higher (classified from its elements, never verified; a dossier signature
+  counts only if it references `#Object0`), that every document decodes to
+  its declared size, and as warnings the 100 MB e-mail limit, the 25 MB
+  per-document recommendation and heuristic 300 dpi black-and-white scan
+  checks for PDFs. A scan whose resolution or colour cannot be determined is
+  never `passed`: it is listed as `undetermined`, and the rule is
+  `not_performed` when nothing could be determined. A failed finding exits
+  with the new status 8.
 - `openszigno-core`: the 2023 and 2026 e-cégeljárás namespaces are
   known-compatible, so `inspect`, `list`, `extract`, `sign` and `verify`
   read those dossiers without `--allow-namespace`.

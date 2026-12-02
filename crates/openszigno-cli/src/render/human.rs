@@ -511,6 +511,10 @@ fn write_preflight(out: &mut impl Write, data: &Value) -> io::Result<()> {
             let list: Vec<String> = documents.iter().map(Value::to_string).collect();
             line.push_str(&format!(" (documents {})", list.join(", ")));
         }
+        if let Some(documents) = finding["undetermined"].as_array() {
+            let list: Vec<String> = documents.iter().map(Value::to_string).collect();
+            line.push_str(&format!(" (undetermined {})", list.join(", ")));
+        }
         writeln!(out, "{line}")?;
     }
     for signature in data["signatures"].as_array().into_iter().flatten() {

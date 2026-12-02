@@ -12,7 +12,7 @@ mod pdf;
 
 use openszigno_author::cegeljaras::{FORM_MEDIA_TYPE, FORM_TITLE, PROCEDURE_TITLES, Schema};
 use openszigno_core::{
-    DecodeOutcome, Dossier, Limits, ParseOptions, SignaturePlacement, SignatureSummary,
+    DecodeOutcome, Dossier, ErrorCode, Limits, ParseOptions, SignaturePlacement, SignatureSummary,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -61,6 +61,10 @@ struct Finding {
     /// The documents the finding is about, by index, when it is about some.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     documents: Vec<usize>,
+    /// The documents whose value this finding needs could not be determined,
+    /// so the finding is not `passed` for them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    undetermined: Vec<usize>,
 }
 
 fn finding(code: &'static str, status: Status, detail: impl Into<String>) -> Finding {
@@ -69,6 +73,7 @@ fn finding(code: &'static str, status: Status, detail: impl Into<String>) -> Fin
         status,
         detail: detail.into(),
         documents: Vec::new(),
+        undetermined: Vec::new(),
     }
 }
 
@@ -107,20 +112,45 @@ fn at_least_t(level: &str) -> bool {
     matches!(level, "xades-t" | "xades-lt" | "xades-a")
 }
 
-/// The `Id` of the `Documents` element, read from the raw XML. The structural
-/// parser has already accepted the input, so this second read is over XML
-/// known to be bounded and DOCTYPE-free; a non-UTF-8 dossier is not re-read.
-fn documents_id(bytes: &[u8]) -> Option<Option<String>> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    let tree = openszigno_core::roxmltree::Document::parse(text).ok()?;
-    let documents = tree
-        .root_element()
-        .children()
-        .find(|node| node.is_element() && node.tag_name().name() == "Documents")?;
-    Some(documents.attribute("Id").map(str::to_owned))
+/// What a second read of the raw XML says about the `Documents` element.
+enum DocumentsId {
+    /// The re-read failed; the structural parser accepted the same bytes, so
+    /// this should not happen.
+    Unread,
+    /// No `Documents` element directly under the root.
+    Missing,
+    /// The `Documents` element and its `Id`, if it has one.
+    Found(Option<String>),
 }
 
-fn schema_findings(dossier: &Dossier, bytes: &[u8], findings: &mut Vec<Finding>) -> Option<Schema> {
+/// The `Id` of the `Documents` element, read again from the raw XML through
+/// the same bounded decoder the structural parser uses, so a dossier
+/// declared ISO-8859-2 is re-read like a UTF-8 one.
+fn documents_id(bytes: &[u8], limits: &Limits) -> DocumentsId {
+    let Ok(source) = openszigno_core::XmlSource::decode(bytes, limits) else {
+        return DocumentsId::Unread;
+    };
+    let Ok(tree) = source.parse_tree(limits) else {
+        return DocumentsId::Unread;
+    };
+    let root = tree.root_element();
+    let namespace = root.tag_name().namespace();
+    match root.children().find(|node| {
+        node.is_element()
+            && node.tag_name().name() == "Documents"
+            && node.tag_name().namespace() == namespace
+    }) {
+        Some(documents) => DocumentsId::Found(documents.attribute("Id").map(str::to_owned)),
+        None => DocumentsId::Missing,
+    }
+}
+
+fn schema_findings(
+    dossier: &Dossier,
+    bytes: &[u8],
+    limits: &Limits,
+    findings: &mut Vec<Finding>,
+) -> Option<Schema> {
     let schema = Schema::from_namespace(&dossier.namespace);
     findings.push(match schema {
         Some(schema) => finding(
@@ -151,21 +181,26 @@ fn schema_findings(dossier: &Dossier, bytes: &[u8], findings: &mut Vec<Finding>)
             "the dossier title is not one of the six procedure kinds the schema lists",
         )
     });
-    findings.push(match documents_id(bytes) {
-        Some(Some(id)) if id == "Object0" => finding(
+    findings.push(match documents_id(bytes, limits) {
+        DocumentsId::Found(Some(id)) if id == "Object0" => finding(
             "documents_id",
             Status::Passed,
             "Documents carries Id=\"Object0\"",
         ),
-        Some(_) => finding(
+        DocumentsId::Found(_) => finding(
             "documents_id",
             Status::Failed,
             "the schema fixes Documents/@Id to \"Object0\"",
         ),
-        None => finding(
+        DocumentsId::Missing => finding(
+            "documents_id",
+            Status::Failed,
+            "no Documents element directly under the root, where the schema requires it",
+        ),
+        DocumentsId::Unread => finding(
             "documents_id",
             Status::NotPerformed,
-            "the dossier is not UTF-8, so Documents/@Id was not re-read",
+            "the dossier XML could not be read a second time, so Documents/@Id was not checked",
         ),
     });
     schema
@@ -388,9 +423,19 @@ fn signature_findings(
         ));
         return judged;
     }
-    let frame = judged
+    // A dossier signature covers the documents only when it references the
+    // Documents element ("#Object0") or the whole document (an empty URI).
+    let frames: Vec<&SignatureSummary> = dossier
+        .signatures
         .iter()
-        .any(|signature| signature.placement == "dossier");
+        .filter(|signature| signature.placement == SignaturePlacement::Dossier)
+        .collect();
+    let frame = frames.iter().any(|signature| {
+        signature
+            .reference_uris
+            .iter()
+            .any(|uri| uri == "#Object0" || uri.is_empty())
+    });
     let unsigned: Vec<usize> = dossier
         .documents
         .iter()
@@ -412,6 +457,16 @@ fn signature_findings(
             "signed",
             Status::Passed,
             "every document carries its own signature",
+        )
+    } else if !frames.is_empty() {
+        about(
+            finding(
+                "signed",
+                Status::Failed,
+                "the dossier signature does not reference Documents (#Object0); these documents \
+                 carry no signature of their own",
+            ),
+            unsigned,
         )
     } else {
         about(
@@ -462,9 +517,56 @@ fn signature_findings(
 struct DocumentReport {
     index: usize,
     media_type: String,
+    /// The declared `SourceSize`, or the decoded length when none is
+    /// declared; `None` when neither is known.
     bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pdf: Option<pdf::PdfFacts>,
+}
+
+/// The details of a [`Tally`] finding, one per outcome.
+struct Details {
+    passed: &'static str,
+    missed: &'static str,
+    not_applicable: &'static str,
+    undetermined: &'static str,
+}
+
+/// One heuristic rule over a set of documents, sorted into three buckets.
+#[derive(Default)]
+struct Tally {
+    /// Documents the rule looked at.
+    checked: usize,
+    /// Documents that miss the recommendation.
+    missed: Vec<usize>,
+    /// Documents whose value could not be determined.
+    undetermined: Vec<usize>,
+}
+
+impl Tally {
+    /// A warning-only finding: never `passed` for an undetermined document,
+    /// `not_performed` when nothing could be determined at all.
+    fn finding(self, code: &'static str, details: &Details) -> Finding {
+        let determined = self.checked - self.undetermined.len();
+        let (status, detail) = if self.checked == 0 {
+            (Status::NotApplicable, details.not_applicable)
+        } else if !self.missed.is_empty() {
+            (Status::Warning, details.missed)
+        } else if self.undetermined.is_empty() {
+            (Status::Passed, details.passed)
+        } else if determined == 0 {
+            (Status::NotPerformed, details.undetermined)
+        } else {
+            (Status::Warning, details.undetermined)
+        };
+        Finding {
+            code,
+            status,
+            detail: detail.to_owned(),
+            documents: self.missed,
+            undetermined: self.undetermined,
+        }
+    }
 }
 
 fn size_and_scan_findings(
@@ -487,86 +589,141 @@ fn size_and_scan_findings(
         )
     });
     let mut reports = Vec::new();
-    let mut oversized = Vec::new();
-    let mut low_resolution = Vec::new();
-    let mut not_black_and_white = Vec::new();
-    let mut unreadable = Vec::new();
-    let mut scans = 0usize;
+    let mut size = Tally::default();
+    let mut resolution = Tally::default();
+    let mut colour = Tally::default();
+    let mut corrupt = Vec::new();
+    let mut size_mismatch = false;
+    let mut undecodable = Vec::new();
     for document in &dossier.documents {
         let essence = document.mime_type.essence().to_ascii_lowercase();
-        let size = document.source_size;
-        if size.is_some_and(|size| size > RECOMMENDED_DOCUMENT_BYTES) {
-            oversized.push(document.index);
-        }
-        let mut facts = None;
-        if essence == "application/pdf" {
-            match dossier.decode_document(document.index, limits) {
-                Ok(DecodeOutcome::Decoded(decoded)) => facts = pdf::inspect(&decoded.bytes),
-                _ => unreadable.push(document.index),
+        let decoded = match dossier.decode_document(document.index, limits) {
+            Ok(DecodeOutcome::Decoded(decoded)) => Some(decoded.bytes),
+            Ok(DecodeOutcome::Unsupported(_)) => {
+                undecodable.push(document.index);
+                None
             }
+            Err(error) => {
+                size_mismatch |= error.code() == ErrorCode::SourceSizeMismatch;
+                corrupt.push(document.index);
+                None
+            }
+        };
+        let bytes = document
+            .source_size
+            .or_else(|| decoded.as_ref().map(|bytes| bytes.len() as u64));
+        size.checked += 1;
+        match bytes {
+            Some(bytes) if bytes > RECOMMENDED_DOCUMENT_BYTES => size.missed.push(document.index),
+            Some(_) => {}
+            None => size.undetermined.push(document.index),
         }
+        let facts = if essence == "application/pdf" {
+            let facts = decoded.as_deref().and_then(pdf::inspect);
+            if facts.is_none() {
+                // Undecoded or not a PDF at all: it may be a scan, so neither
+                // scan rule can say it passed.
+                for tally in [&mut resolution, &mut colour] {
+                    tally.checked += 1;
+                    tally.undetermined.push(document.index);
+                }
+            }
+            facts
+        } else {
+            None
+        };
         if let Some(facts) = &facts
             && facts.images > 0
         {
-            scans += 1;
-            if facts
-                .dpi
-                .is_some_and(|dpi| dpi.abs_diff(SCAN_DPI) > SCAN_DPI_TOLERANCE)
-            {
-                low_resolution.push(document.index);
+            resolution.checked += 1;
+            match facts.dpi {
+                Some(dpi) if dpi.abs_diff(SCAN_DPI) > SCAN_DPI_TOLERANCE => {
+                    resolution.missed.push(document.index);
+                }
+                Some(_) => {}
+                None => resolution.undetermined.push(document.index),
             }
-            if matches!(facts.colour, pdf::Palette::Colour | pdf::Palette::Grayscale) {
-                not_black_and_white.push(document.index);
+            colour.checked += 1;
+            match facts.colour {
+                pdf::Palette::Colour | pdf::Palette::Grayscale => {
+                    colour.missed.push(document.index);
+                }
+                pdf::Palette::BlackAndWhite => {}
+                pdf::Palette::Unknown => colour.undetermined.push(document.index),
             }
         }
         reports.push(DocumentReport {
             index: document.index,
             media_type: essence,
-            bytes: size,
+            bytes,
             pdf: facts,
         });
     }
-    findings.push(if oversized.is_empty() {
-        finding("document_size", Status::Passed, "no document is over 25 MB")
-    } else {
+    findings.push(if !corrupt.is_empty() {
         about(
             finding(
-                "document_size",
-                Status::Warning,
-                "these documents are over the 25 MB the court recommends",
+                "documents_decode",
+                Status::Failed,
+                if size_mismatch {
+                    "these documents do not decode, or decode to a size other than the declared one"
+                } else {
+                    "these documents do not decode: their payload is damaged"
+                },
             ),
-            oversized,
+            corrupt,
+        )
+    } else if !undecodable.is_empty() {
+        about(
+            finding(
+                "documents_decode",
+                Status::NotPerformed,
+                "these documents are encrypted or use a transform this command does not reverse",
+            ),
+            undecodable,
+        )
+    } else {
+        finding(
+            "documents_decode",
+            Status::Passed,
+            "every document decodes, to its declared size where one is declared",
         )
     });
-    let scan_status = |bad: &[usize]| match (scans, bad.is_empty()) {
-        (0, _) => Status::NotApplicable,
-        (_, true) => Status::Passed,
-        (_, false) => Status::Warning,
-    };
-    findings.push(about(
-        finding(
-            "scan_resolution",
-            scan_status(&low_resolution),
-            "scanned PDFs should be 300 dpi (estimated from the largest image and the first \
-             page size)",
-        ),
-        low_resolution,
+    findings.push(size.finding(
+        "document_size",
+        &Details {
+            passed: "no document is over 25 MB",
+            missed: "these documents are over the 25 MB the court recommends",
+            not_applicable: "no document",
+            undetermined: "the size of these documents is neither declared nor decodable",
+        },
     ));
-    findings.push(about(
-        finding(
-            "scan_black_and_white",
-            scan_status(&not_black_and_white),
-            "scanned PDFs should be black and white",
-        ),
-        not_black_and_white,
+    let rule = "scanned PDFs should be 300 dpi (estimated from the largest image and the first \
+                page size)";
+    findings.push(resolution.finding(
+        "scan_resolution",
+        &Details {
+            passed: rule,
+            missed: rule,
+            not_applicable: "no scanned PDF",
+            undetermined: "the resolution of these PDFs could not be determined (unreadable, or \
+                           page size not found)",
+        },
     ));
-    findings.push(about(
-        finding(
-            "scan_blank_pages",
-            Status::NotPerformed,
-            "blank pages are not detected; check the page counts reported per document",
-        ),
-        unreadable,
+    let rule = "scanned PDFs should be black and white";
+    findings.push(colour.finding(
+        "scan_black_and_white",
+        &Details {
+            passed: rule,
+            missed: rule,
+            not_applicable: "no scanned PDF",
+            undetermined: "the colour of these PDFs could not be determined (unreadable, or \
+                           images do not say)",
+        },
+    ));
+    findings.push(finding(
+        "scan_blank_pages",
+        Status::NotPerformed,
+        "blank pages are not detected; each readable PDF reports the page objects it shows",
     ));
     reports
 }
@@ -583,7 +740,7 @@ pub(crate) fn preflight(args: &PreflightArgs) -> CliResult {
 
 fn run(bytes: &[u8], dossier: &Dossier, before_signing: bool, limits: &Limits) -> CliResult {
     let mut findings = Vec::new();
-    let schema = schema_findings(dossier, bytes, &mut findings);
+    let schema = schema_findings(dossier, bytes, limits, &mut findings);
     document_findings(dossier, schema, &mut findings);
     let signatures = signature_findings(dossier, before_signing, &mut findings);
     let documents = size_and_scan_findings(dossier, bytes.len() as u64, limits, &mut findings);

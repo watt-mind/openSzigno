@@ -21,7 +21,8 @@ pub(crate) enum Palette {
     Grayscale,
     /// At least one image is in a colour space with more than one component.
     Colour,
-    /// The images do not say.
+    /// Not every image says, and none of those that do is grey or colour:
+    /// the colour could not be determined.
     Unknown,
 }
 
@@ -127,9 +128,53 @@ struct Image {
     colour: Option<Palette>,
 }
 
+/// The dictionary of indirect object `number generation`: the text between
+/// its `obj` keyword and its `stream` keyword (or `endobj`).
+fn object_dictionary(bytes: &[u8], number: u64, generation: u64) -> Option<&[u8]> {
+    let header = format!("{number} {generation} obj");
+    let header = header.as_bytes();
+    let mut from = 0;
+    while let Some(offset) = find(&bytes[from..], header) {
+        let start = from + offset;
+        from = start + header.len();
+        if start > 0 && !is_delimiter(bytes[start - 1]) {
+            continue;
+        }
+        let rest = &bytes[from..];
+        let stop = [find(rest, b"stream"), find(rest, b"endobj")]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(rest.len());
+        return Some(&rest[..stop]);
+    }
+    None
+}
+
+/// The colour an `/ICCBased` colour space stands for, from the `/N`
+/// (component count) of the ICC stream it refers to: 1 is grey, 3 RGB,
+/// 4 CMYK. `None` when the reference or its stream cannot be read.
+fn icc_based(dictionary: &[u8], bytes: &[u8]) -> Option<Palette> {
+    let start = find(dictionary, b"/ICCBased")? + b"/ICCBased".len();
+    let mut tokens = dictionary[start..]
+        .split(|byte| byte.is_ascii_whitespace())
+        .filter(|token| !token.is_empty());
+    let number = std::str::from_utf8(tokens.next()?).ok()?.parse().ok()?;
+    let generation = std::str::from_utf8(tokens.next()?).ok()?.parse().ok()?;
+    if !tokens.next()?.starts_with(b"R") {
+        return None;
+    }
+    match integer_after(object_dictionary(bytes, number, generation)?, b"/N")? {
+        1 => Some(Palette::Grayscale),
+        3 | 4 => Some(Palette::Colour),
+        _ => None,
+    }
+}
+
 /// Read one image XObject dictionary: the text between the start of its
-/// object and its `stream` keyword.
-fn image(dictionary: &[u8]) -> Image {
+/// object and its `stream` keyword. `bytes` is the whole PDF, for the ICC
+/// stream an `/ICCBased` colour space refers to.
+fn image(dictionary: &[u8], bytes: &[u8]) -> Image {
     let has = |token: &[u8]| find(dictionary, token).is_some();
     let width = integer_after(dictionary, b"/Width");
     let height = integer_after(dictionary, b"/Height");
@@ -140,6 +185,8 @@ fn image(dictionary: &[u8]) -> Image {
         || bits == Some(1)
     {
         Some(Palette::BlackAndWhite)
+    } else if has(b"/ICCBased") {
+        icc_based(dictionary, bytes)
     } else if has(b"/DeviceRGB") || has(b"/DeviceCMYK") || has(b"/CalRGB") || has(b"/Indexed") {
         Some(Palette::Colour)
     } else if has(b"/DeviceGray") || has(b"/CalGray") {
@@ -166,20 +213,22 @@ pub(crate) fn inspect(bytes: &[u8]) -> Option<PdfFacts> {
     {
         let start = rfind(&bytes[..end], b" obj").unwrap_or(0);
         let stop = find(&bytes[end..], b"stream").map_or(bytes.len(), |at| end + at);
-        images.push(image(&bytes[start..stop]));
+        images.push(image(&bytes[start..stop], bytes));
     }
     let page_edge = media_long_edge(bytes);
     let image_edge = images.iter().filter_map(|image| image.long_edge).max();
     let dpi = page_edge
         .zip(image_edge)
         .map(|(page, image)| (image as f64 / (page / 72.0)).round() as u32);
-    let colours: Vec<Palette> = images.iter().filter_map(|image| image.colour).collect();
-    let colour = if colours.is_empty() {
-        Palette::Unknown
-    } else if colours.contains(&Palette::Colour) {
+    // One grey or colour image settles it; otherwise a single image that does
+    // not say leaves the whole document undetermined, never black and white.
+    let colours: Vec<Option<Palette>> = images.iter().map(|image| image.colour).collect();
+    let colour = if colours.contains(&Some(Palette::Colour)) {
         Palette::Colour
-    } else if colours.contains(&Palette::Grayscale) {
+    } else if colours.contains(&Some(Palette::Grayscale)) {
         Palette::Grayscale
+    } else if colours.is_empty() || colours.contains(&None) {
+        Palette::Unknown
     } else {
         Palette::BlackAndWhite
     };
@@ -255,6 +304,62 @@ mod tests {
         assert_eq!(facts.images, 0);
         assert_eq!(facts.dpi, None);
         assert_eq!(facts.colour, Palette::Unknown);
+    }
+
+    #[test]
+    fn an_icc_based_scan_takes_its_colour_from_the_profile_components() {
+        let with_icc = |components: u32| {
+            let mut bytes = scan(
+                2480,
+                3508,
+                "/BitsPerComponent 8 /ColorSpace [/ICCBased 5 0 R]",
+            );
+            bytes.extend_from_slice(
+                format!(
+                    "5 0 obj << /N {components} /Alternate /DeviceRGB /Length 1 >>\n\
+                     stream\nx\nendstream endobj\n"
+                )
+                .as_bytes(),
+            );
+            inspect(&bytes).expect("a PDF").colour
+        };
+        assert_eq!(with_icc(3), Palette::Colour);
+        assert_eq!(with_icc(4), Palette::Colour);
+        assert_eq!(with_icc(1), Palette::Grayscale);
+        // The profile stream is missing: undetermined, not black and white.
+        let dangling = inspect(&scan(
+            2480,
+            3508,
+            "/BitsPerComponent 8 /ColorSpace [/ICCBased 9 0 R]",
+        ))
+        .expect("a PDF");
+        assert_eq!(dangling.colour, Palette::Unknown);
+        // A named or indirect colour space says nothing either.
+        let indirect =
+            inspect(&scan(2480, 3508, "/BitsPerComponent 8 /ColorSpace 7 0 R")).expect("a PDF");
+        assert_eq!(indirect.colour, Palette::Unknown);
+    }
+
+    #[test]
+    fn one_silent_image_leaves_the_colour_undetermined() {
+        let mut bytes = scan(2480, 3508, "/BitsPerComponent 1");
+        bytes.extend_from_slice(
+            b"6 0 obj << /Type /XObject /Subtype /Image /Width 2480 /Height 3508 \
+              /BitsPerComponent 8 /ColorSpace /CS0 /Length 1 >>\nstream\nx\nendstream endobj\n",
+        );
+        assert_eq!(inspect(&bytes).expect("a PDF").colour, Palette::Unknown);
+    }
+
+    #[test]
+    fn a_scan_without_a_media_box_has_no_resolution() {
+        let facts = inspect(
+            b"%PDF-1.5\n4 0 obj << /Type /XObject /Subtype /Image /Width 2480 /Height 3508 \
+              /BitsPerComponent 1 /Length 1 >>\nstream\nx\nendstream endobj\n",
+        )
+        .expect("a PDF");
+        assert_eq!(facts.images, 1);
+        assert_eq!(facts.dpi, None);
+        assert_eq!(facts.colour, Palette::BlackAndWhite);
     }
 
     #[test]
