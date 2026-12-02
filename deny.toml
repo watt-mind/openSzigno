@@ -72,6 +72,19 @@ ignore = [
   { id = "RUSTSEC-2026-0368", reason = "ZipArchive::extract only; never called -- see the comment above" },
   { id = "RUSTSEC-2026-0369", reason = "ZipArchive/ZipStreamReader::extract only; never called -- see the comment above" },
   { id = "RUSTSEC-2026-0429", reason = "ZipArchive::extract only; never called -- see the comment above" },
+  # RUSTSEC-2026-0545 (AES entries accepted without their HMAC) needs the
+  # `aes-crypto` feature and RUSTSEC-2026-0547 (legacy Shrink/Reduce/Implode
+  # preallocation) needs `legacy-zip`; `zip` is built with
+  # `default-features = false, features = ["deflate"]`, so neither decoder is
+  # compiled in. RUSTSEC-2026-0546 (`ZipArchive::extract` symlink escape) and
+  # RUSTSEC-2026-0548 (`ZipStreamReader` trusting local-header names) are in
+  # APIs this workspace never calls: `decode_zip` opens one member through
+  # `by_index(0)` and the author crate only writes. The fix is `zip` 9, with
+  # the same blocker as above.
+  { id = "RUSTSEC-2026-0545", reason = "needs the aes-crypto feature, which is not enabled -- see the comment above" },
+  { id = "RUSTSEC-2026-0546", reason = "ZipArchive::extract only; never called -- see the comment above" },
+  { id = "RUSTSEC-2026-0547", reason = "needs the legacy-zip feature, which is not enabled -- see the comment above" },
+  { id = "RUSTSEC-2026-0548", reason = "ZipStreamReader only; never used -- see the comment above" },
   # RUSTSEC-2026-0387 (`crypto-bigint` < 0.7.6, constant-time violations):
   # reached through `elliptic-curve` 0.13 under `p256`/`p384`/`p521`. Those
   # versions pin `crypto-bigint` 0.5, which has no patched release; the fix
