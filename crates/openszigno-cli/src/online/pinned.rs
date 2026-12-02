@@ -173,21 +173,13 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use ureq::config::Config;
-    use ureq::unversioned::transport::time::Duration;
 
     use super::*;
-
-    fn timeout() -> NextTimeout {
-        NextTimeout {
-            after: Duration::NotHappening,
-            reason: ureq::Timeout::Global,
-        }
-    }
 
     fn resolve(resolver: &SharedResolver, url: &str) -> Result<Vec<SocketAddr>, Error> {
         let uri: Uri = url.parse().expect("a URI");
         resolver
-            .resolve(&uri, &Config::default(), timeout())
+            .resolve(&uri, &Config::default(), NextTimeout::default())
             .map(|addresses| addresses.iter().copied().collect())
     }
 
