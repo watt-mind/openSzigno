@@ -26,6 +26,15 @@ While the project is pre-1.0, the JSON envelope is versioned separately by its
   `cegeljaras_signature_required`; `docs/cegeljaras.md` describes signing
   it in e-Szignó. New codes `invalid_cegeljaras_profile` and
   `invalid_cegeljaras_document`. Default `create` output is unchanged.
+- `preflight FILE --cegeljaras [--before-signing]` checks a dossier against
+  the company court's technical conditions: the 2023/2026 schema namespace,
+  procedure title and `Documents Id`, attachment roles, at most one
+  `text/xml` application form, the media-type whitelist, declared
+  extensions, a dossier signature or one on every document at XAdES-T or
+  higher (classified from its elements, never verified), and as warnings
+  the 100 MB e-mail limit, the 25 MB per-document recommendation and
+  heuristic 300 dpi black-and-white scan checks for PDFs. A failed finding
+  exits with the new status 8.
 - `openszigno-core`: the 2023 and 2026 e-cégeljárás namespaces are
   known-compatible, so `inspect`, `list`, `extract`, `sign` and `verify`
   read those dossiers without `--allow-namespace`.

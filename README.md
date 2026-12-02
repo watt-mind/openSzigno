@@ -145,6 +145,7 @@ the URLs the certificates themselves publish.
 | `inspect FILE` | Identify the dossier and report its metadata, the unverified signature inventory, the active limits, and capability flags. | 0, 2, 3, 4 |
 | `list FILE` | List document records in source XML order, with type, size, `OBJREF`, and transform chain. | 0, 2, 3, 4 |
 | `validate-structure FILE` | Apply the strict structural rules and report `valid_structure` and any conformance warnings. | 0, 2, 3, 4 |
+| `preflight FILE --cegeljaras` | Check a dossier against the Hungarian company court's technical conditions (schema, roles, one `text/xml` form, media types, XAdES-T signature, sizes, scan heuristics) before submitting it. Verifies nothing. | 0, 2, 3, 4, 8 |
 | `extract FILE --output DIR` | Decode supported payloads into `DIR`, expanding embedded dossiers, never overwriting a file. `--document SEL --stdout` writes one payload to stdout instead. | 0, 2, 3, 4, 5 |
 | `verify FILE` | Verify every `ds:Signature` against the trust material you supply and report a per-signature verdict of `valid`, `invalid`, or `indeterminate`. | 0, 2, 3, 4, 6, 7 |
 | `create --output FILE --title TITLE` | Build one new, unsigned dossier from files on disk, with `--document`, `--zip`, `--embed`, `--encrypt-for`, and `--created`; with `--cegeljaras 2023\|2026`, a company-registration e-dossier for the Hungarian company court (see [docs/cegeljaras.md](docs/cegeljaras.md)). Never overwrites the output. | 0, 2, 3, 4, 5 |

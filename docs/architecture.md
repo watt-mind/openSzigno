@@ -113,8 +113,9 @@ crates/openszigno-cli/src/
   response.rs         # the JSON envelope, CliError, and its exit statuses
   render/             # writing the envelope (json.rs) and the summary (human.rs)
   commands/           # one module per command: inspect, list, validate,
-                      #   extract, verify, create, sign, timestamp, csc,
-                      #   skill
+                      #   preflight (mod.rs the findings, pdf.rs the scan
+                      #   heuristics), extract, verify, create, sign,
+                      #   timestamp, csc, skill
   key_material.rs     # where a key, a certificate and a passphrase may come
                       #   from, shared by `extract --decrypt-key` and `sign`
   csc/                # the remote signing backend and its login
@@ -476,6 +477,7 @@ configurable on the command line; see [roadmap.md](roadmap.md).
 | `extract FILE --document SEL --stdout` | Decode exactly one document and write its raw payload bytes to stdout. Writes no files. | No |
 | `extract FILE --decrypt-key KEY` | The same, additionally decrypting documents whose transform chain contains `encrypt`. See [Decryption](#decryption). | No |
 | `validate-structure FILE` | Apply the project's strict structural rules without validating signatures. | No |
+| `preflight FILE --cegeljaras` | Check a dossier against the Hungarian company court's technical conditions before submitting it. See [The preflight command](#the-preflight-command). | No: it classifies signatures by their elements and checks none |
 | `verify FILE` | Verify every `ds:Signature`: canonicalization, reference digests, the signature value, the e-dossier reference-scope rules, the XAdES signed `SigningCertificate` binding, RFC 3161 signature timestamps, the certificate path, and revocation. Reports a per-signature verdict of `valid`, `invalid`, or `indeterminate`. | No |
 | `create --output FILE --title TITLE` | Build one new, unsigned dossier from files on disk, without overwriting anything. The only command that writes a dossier. See [The create command](#the-create-command). | No: it reads its inputs only |
 | `sign FILE --output FILE --key KEY` | Write a signed copy of a dossier: one enveloped XMLDSig/XAdES signature per selected document, or one over the dossier. It verifies nothing. See [The sign command](#the-sign-command). | No: it reads its input only |
@@ -735,7 +737,7 @@ The envelope fields are always present:
 | --- | --- | --- |
 | `schema_version` | number | Currently `1`. |
 | `ok` | boolean | `false` on any failure. |
-| `command` | string | `inspect`, `list`, `extract`, `validate-structure`, `verify`, `create`, `sign`, `timestamp`, or `usage`. `skill` never appears: it emits no envelope. |
+| `command` | string | `inspect`, `list`, `extract`, `validate-structure`, `preflight`, `verify`, `create`, `sign`, `timestamp`, or `usage`. `skill` never appears: it emits no envelope. |
 | `input` | object | `format` is `"microsec-es3"` or `null`; `bytes` is the input size, or `null` when it is not known, which includes an input that is not a regular file and a stream that was not read to its end. |
 | `data` | object or null | Command-specific; `null` on failure. |
 | `warnings` | array | Objects with stable `code` and human `message`. |
@@ -823,6 +825,7 @@ writes one compact line; this is pretty-printed:
 | `list` | `dossier`, plus `documents`: an array in source order with `index`, `title`, `creation_date`, `mime_type` (`media_type`, `subtype`, `extension`, `charset`), `source_size`, `object_ref`, `transforms`, and `nested_dossier`. `source_size` is `null` when the profile omits `SourceSize`. |
 | `extract` | `extracted` (array of `document_index`, `dossier_path`, `filename`, `path`, `bytes`, `detected_type`, `declared_type`, `decrypted`), `extracted_count`, `skipped_count`, `nested_dossiers_extracted`, `selected`. |
 | `validate-structure` | `valid_structure`, `documents`, `conformance_warnings`, `cryptographic_verification_performed` (always `false`). |
+| `preflight` | `profile` (`cegeljaras`), `schema` (2023, 2026, or `null`), `status`, `summary`, `findings`, `signatures`, `documents`, and `notice`. See [The preflight command](#the-preflight-command). |
 | `create` | `output`, `bytes`, `created`, and `documents`: an array in the order written with `index`, `title`, `mime_type`, `source_size`, `transforms`, `nested_dossier`, and `object_ref`. With `--cegeljaras`, also `cegeljaras`: `schema` (the year) and `namespace`; the key is absent otherwise. See [The create command](#the-create-command). |
 | `sign` | `output`, `bytes`, and `signatures`: an array in the order written with `id`, `scope`, `document_index`, `algorithm`, `signing_time`, `timestamped`, and `signer` (`software` or `csc`). A `csc` entry also carries `credential_id` and `csc_specs`, the `specs` version the service reported. Neither is a secret; the bearer token never appears. See [The sign command](#the-sign-command). |
 | `verify` | `verdict`, `verification_time`, `policy`, `limits`, `counts`, `checks`, `documents`, `signatures`, `timestamps`. `documents` is the per-document coverage inventory and `timestamps` the container `es:TimeStamp` reports; both are always present, as empty arrays when there is nothing to report. See [The `verify` command](#the-verify-command). |
@@ -949,6 +952,7 @@ Exit statuses are stable at the category level:
 | `5` | Payload decoding or safe-extraction failure. |
 | `6` | `verify` completed and at least one signature verdict is `invalid`. |
 | `7` | `verify` completed, no signature is `invalid`, and the overall verdict is `indeterminate`. |
+| `8` | `preflight` completed and at least one finding is `failed`. |
 
 `skill` uses only `0`, `2` and `3`: it writes the embedded document, a
 usage error, or nothing at all when stdout cannot be written.
@@ -3272,6 +3276,59 @@ reason unrelated to the timestamp. It still blocks the signature's verdict,
 because the token's revocation check is folded into the signature's check list
 in its own right. A TSA certificate that was actually revoked makes the check
 `failed`, which sinks both.
+
+## The preflight command
+
+```sh
+openszigno preflight FILE --cegeljaras [--before-signing] [--json]
+```
+
+`preflight` reads one dossier and checks it against the Hungarian company
+court's technical conditions ("Technikai feltételek", read on 2026-12-02)
+and its 2023/2026 schemas, so a filing's problems surface before the court's
+system rejects it. `--cegeljaras` names that profile; it is the only one, and
+required. The input cap is raised to 128 MiB, above the 100 MB e-mail limit,
+so an oversized dossier is reported rather than refused unread. The workflow
+around it is in [cegeljaras.md](cegeljaras.md).
+
+Every finding is structural. A signature's level is read off the XAdES
+elements it carries, never checked: `verify` alone judges a signature.
+Document titles never reach the output; a finding names documents by index.
+
+| Finding | Fails when | Status otherwise |
+| --- | --- | --- |
+| `cegeljaras_schema` | The namespace is not the 2023 or 2026 e-cégeljárás one. | `passed` |
+| `procedure_title` | The dossier title is not one of the six procedure kinds. | `passed` |
+| `documents_id` | `Documents/@Id` is not `Object0`. | `passed`; `not_performed` for a non-UTF-8 dossier |
+| `has_documents` | The dossier holds no document. | `passed` |
+| `single_form` | More than one document is titled `A kérelem formanyomtatványa`. | `passed`; `warning` with no form, `not_applicable` for `Egyéb beadvány` and `Hiánypótlás` |
+| `form_media_type` | The form is not declared `text/xml`. | `passed`; `not_applicable` without a form |
+| `document_roles` | A document title matches no attachment role of the schema. | `passed`; `not_performed` outside a court schema |
+| `media_types` | An attachment is not `text/plain`, PDF, es3, dosszie or ASiC. | `passed` |
+| `extension_declared` | A document declares no `extension`, which the schema requires. | `passed` |
+| `signed` | There is no dossier signature and some document has no signature of its own. | `passed`; `pending` with `--before-signing` and no signature |
+| `signature_level` | A dossier or document signature carries no `xades:SignatureTimeStamp` (it is XMLDSig, XAdES-BES or -EPES). | `passed`; `pending` as for `signed` |
+| `ocsp_checkable` | Never. | `not_performed`: run `verify --online` |
+| `dossier_size` | Never. | `warning` at 100 MB or more (the e-mail limit), else `passed` |
+| `document_size` | Never. | `warning` for a document over 25 MB, else `passed` |
+| `scan_resolution` | Never. | `warning` for a scanned PDF more than 30 dpi off 300, else `passed`; `not_applicable` without one |
+| `scan_black_and_white` | Never. | `warning` for a scanned PDF with grey or colour images, else `passed`; `not_applicable` without one |
+| `scan_blank_pages` | Never. | `not_performed`: blank pages are not detected |
+
+`signatures` lists each dossier and document signature with its `level`:
+`xmldsig`, `xades-bes`, `xades-epes`, `xades-t`, `xades-lt` (certificate and
+revocation values present) or `xades-a` (an archive timestamp present).
+`documents` lists each document's `index`, `media_type`, declared `bytes`,
+and for a PDF the heuristic `pdf` facts: `pages` (page objects visible in the
+clear, `null` when they are compressed), `images`, `dpi` (the largest image's
+long edge over the first `MediaBox`'s), and `colour` (`black_and_white`,
+`grayscale`, `colour` or `unknown`). A PDF with images is treated as a scan.
+
+`status` is `failed` when any finding failed (exit `8`), else
+`pending_signature` when a signature finding is pending, else `passed`
+(exit `0`). A structural failure while reading exits `4`, as everywhere.
+`passed` means these findings passed and nothing more: no signature was
+verified, and the court's acceptance is not implied.
 
 ## The create command
 

@@ -67,6 +67,15 @@ be one `extract` can write as a filename, so the handful of roles that hold a
 `/` or run past 240 bytes are refused; and `--embed` is not available here
 (give an embedded dossier as `--document FILE.es3::ROLE`).
 
+Check it before it is signed:
+
+```sh
+openszigno preflight alapitas.es3 --cegeljaras --before-signing
+```
+
+Every court rule `preflight` can see is checked; the signature findings read
+`pending` until the dossier is signed.
+
 ## Step 2: sign it in e-Szignó
 
 `create` writes no signature, and `openszigno sign` does not yet produce what
@@ -82,8 +91,13 @@ then:
 
 ## Step 3: check it before submitting
 
-`openszigno inspect` and `list` read the signed dossier without any extra
-flag, since the 2023 and 2026 namespaces are known. `openszigno verify` judges
-the signature against trust material you supply; see [trust.md](trust.md).
+Run `openszigno preflight alapitas-signed.es3 --cegeljaras` on the signed
+dossier: it fails (exit 8) on a missing signature or one below XAdES-T, and
+warns on sizes and scans that miss the court's recommendations (300 dpi,
+black and white, 25 MB). It classifies a signature by its elements and checks
+none of it. `openszigno inspect` and `list` read the signed dossier without
+any extra flag, since the 2023 and 2026 namespaces are known.
+`openszigno verify` judges the signature against trust material you supply;
+see [trust.md](trust.md).
 None of these, and nothing else in openSzigno, decides whether the court will
 accept a filing.
