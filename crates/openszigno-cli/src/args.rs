@@ -33,6 +33,9 @@ pub(crate) enum Command {
     Extract(ExtractArgs),
     /// Apply strict structural checks (not cryptographic verification).
     ValidateStructure(InputArgs),
+    /// Check a dossier against a filing authority's technical conditions
+    /// before it is submitted. Structural only; it verifies nothing.
+    Preflight(PreflightArgs),
     /// Verify XMLDSig/XAdES signatures, certificate paths, and revocation.
     Verify(VerifyArgs),
     /// Build a new, unsigned dossier from files on disk.
@@ -530,6 +533,27 @@ pub(crate) struct InputArgs {
     /// in addition to the known-compatible ones. Repeatable.
     #[arg(long = "allow-namespace", value_name = "URI")]
     pub(crate) allow_namespace: Vec<String>,
+}
+
+#[derive(Clone, Debug, Args)]
+pub(crate) struct PreflightArgs {
+    /// Input .es3 dossier, or `-` to read it from standard input.
+    pub(crate) file: PathBuf,
+    /// Check against the Hungarian company court's (e-cégeljárás) technical
+    /// conditions: the 2023/2026 schema, attachment roles, one `text/xml`
+    /// application form, the media-type whitelist, a signature over the
+    /// dossier or every document at XAdES-T or higher, and size and scan
+    /// recommendations. The only profile so far, so it is required.
+    #[arg(long, required = true)]
+    pub(crate) cegeljaras: bool,
+    /// The dossier is not signed yet: report a missing signature as
+    /// `pending` rather than `failed`, to check what `create` wrote before
+    /// the lawyer signs it.
+    #[arg(long = "before-signing")]
+    pub(crate) before_signing: bool,
+    /// Emit one stable JSON object on stdout.
+    #[arg(long)]
+    pub(crate) json: bool,
 }
 
 #[derive(Clone, Debug, Args)]
