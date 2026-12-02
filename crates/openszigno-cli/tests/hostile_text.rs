@@ -40,12 +40,7 @@ const MAX_DISPLAY_CHARS: usize = 128;
 const MAX_TITLE_CHARS: usize = 256;
 
 fn binary() -> PathBuf {
-    let mut path = std::env::current_exe().expect("the test binary has a path");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join("openszigno")
+    PathBuf::from(env!("CARGO_BIN_EXE_openszigno"))
 }
 
 fn run(arguments: &[&str]) -> Output {
