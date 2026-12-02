@@ -96,9 +96,10 @@ dossier: it fails (exit 8) on a missing signature or one below XAdES-T, or
 a document that does not decode to its declared size, and warns on sizes
 and scans that miss the court's recommendations (300 dpi, black and white,
 25 MB). A scan it cannot read well enough to judge is reported as
-undetermined, never as passed; check those by hand. It classifies a signature by its elements and checks
-none of it. `openszigno inspect` and `list` read the signed dossier without
-any extra flag, since the 2023 and 2026 namespaces are known.
+undetermined, never as passed; check those by hand. It classifies a
+signature by its elements and checks none of it. `openszigno inspect` and
+`list` read the signed dossier without any extra flag, since the 2023 and
+2026 namespaces are known.
 `openszigno verify` judges the signature against trust material you supply;
 see [trust.md](trust.md).
 None of these, and nothing else in openSzigno, decides whether the court will
