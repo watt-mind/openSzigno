@@ -10,6 +10,29 @@ While the project is pre-1.0, the JSON envelope is versioned separately by its
 
 ## [Unreleased]
 
+### Added
+
+- `create --cegeljaras 2023|2026` writes a Hungarian company-registration
+  e-dossier (e-akta) against the court's `e-cegeljaras2023.xsd` or
+  `e-cegeljaras2026.xsd`: the court's namespace, `Documents Id="Object0"`, a
+  title that is one of the six procedure kinds, document titles that are
+  attachment roles from the schema (194 patterns, reproduced as
+  interoperability data), a declared extension taken from each input file,
+  and only the media types the technical conditions accept. `--form` adds
+  the one application form, titled `A kérelem formanyomtatványa` and
+  declared `text/xml`; `--company-form`, `--company-registration-number`,
+  `--company-name`, `--company-seat` and `--ack-email` fill the optional
+  profile fields. The dossier is unsigned and the run warns
+  `cegeljaras_signature_required`; `docs/cegeljaras.md` describes signing
+  it in e-Szignó. New codes `invalid_cegeljaras_profile` and
+  `invalid_cegeljaras_document`. Default `create` output is unchanged.
+- `openszigno-core`: the 2023 and 2026 e-cégeljárás namespaces are
+  known-compatible, so `inspect`, `list`, `extract`, `sign` and `verify`
+  read those dossiers without `--allow-namespace`.
+- `openszigno-author`: `build_cegeljaras` and the `cegeljaras` module;
+  `mime_for` takes a fallback extension; `asice` and `asics` map to the ASiC
+  media types.
+
 ### Changed
 
 - `AGENTS.md` now agrees with the implemented command set. Its scope

@@ -190,8 +190,10 @@ pub(crate) struct CreateArgs {
     /// An existing dossier to embed as one document. It is parsed first, and
     /// is titled `<stem>.dosszie` so that the reader treats it as an
     /// embedded dossier. Repeatable; embedded dossiers follow the
-    /// `--document` list.
-    #[arg(long = "embed", value_name = "FILE")]
+    /// `--document` list. Not available with `--cegeljaras`, whose role
+    /// titles carry no extension: give an embedded dossier there as
+    /// `--document FILE.es3::ROLE`.
+    #[arg(long = "embed", value_name = "FILE", conflicts_with = "cegeljaras")]
     pub(crate) embed: Vec<PathBuf>,
     /// Encrypt every `--document` payload for this recipient certificate,
     /// PEM or DER, as CMS EnvelopedData: AES-256-CBC content encryption with
@@ -218,6 +220,64 @@ pub(crate) struct CreateArgs {
     /// namespace, in addition to the known-compatible ones. Repeatable.
     #[arg(long = "allow-namespace", value_name = "URI")]
     pub(crate) allow_namespace: Vec<String>,
+    #[command(flatten)]
+    pub(crate) cegeljaras: CegeljarasArgs,
+}
+
+/// The e-cégeljárás (Hungarian company-registration) profile of `create`.
+#[derive(Clone, Debug, Args)]
+pub(crate) struct CegeljarasArgs {
+    /// Write a company-registration e-dossier against the court's
+    /// `e-cegeljaras<YEAR>.xsd` (2023 or 2026): the court's namespace,
+    /// `Documents Id="Object0"`, a `--title` that is one of the six
+    /// procedure kinds (for a founding, `Bejegyzési kérelem`), document
+    /// titles that are attachment roles from the schema, a declared
+    /// extension taken from each input file, and only the media types the
+    /// technical conditions accept. The dossier is unsigned: sign it with a
+    /// qualified signature and a timestamp before submitting it.
+    #[arg(long = "cegeljaras", value_name = "YEAR", value_parser = parse_schema_year)]
+    pub(crate) cegeljaras: Option<u16>,
+    /// The application form (formanyomtatvány) XML. It is written first,
+    /// titled exactly `A kérelem formanyomtatványa` and declared `text/xml`,
+    /// as the technical conditions require. At most one.
+    #[arg(long = "form", value_name = "FILE", requires = "cegeljaras")]
+    pub(crate) form: Option<PathBuf>,
+    /// The company form code from the schema's enumeration, written as
+    /// `Cégforma` (9 is a korlátolt felelősségű társaság).
+    #[arg(
+        long = "company-form",
+        value_name = "CODE",
+        requires = "cegeljaras",
+        conflicts_with = "company_registration_number"
+    )]
+    pub(crate) company_form: Option<u8>,
+    /// The registration number of an existing company, `CC-FF-NNNNNN`,
+    /// written as `Cégjegyzékszám`.
+    #[arg(
+        long = "company-registration-number",
+        value_name = "NUMBER",
+        requires = "cegeljaras"
+    )]
+    pub(crate) company_registration_number: Option<String>,
+    /// The company's name, written as `Cégnév`.
+    #[arg(long = "company-name", value_name = "NAME", requires = "cegeljaras")]
+    pub(crate) company_name: Option<String>,
+    /// The company's seat, written as `Cégszékhely`.
+    #[arg(long = "company-seat", value_name = "ADDRESS", requires = "cegeljaras")]
+    pub(crate) company_seat: Option<String>,
+    /// The address the court's electronic acknowledgement goes to, written
+    /// as the dossier's `AckEmail`.
+    #[arg(long = "ack-email", value_name = "ADDRESS", requires = "cegeljaras")]
+    pub(crate) ack_email: Option<String>,
+}
+
+/// Parse `--cegeljaras` during command-line parsing.
+fn parse_schema_year(value: &str) -> Result<u16, String> {
+    value
+        .parse::<u16>()
+        .ok()
+        .filter(|year| openszigno_author::cegeljaras::Schema::from_year(*year).is_some())
+        .ok_or_else(|| "expected 2023 or 2026, the published e-cégeljárás schemas".to_owned())
 }
 
 impl CreateArgs {

@@ -69,6 +69,12 @@ command, `create`, `sign` and `timestamp` included, verifies nothing.
   cannot hold; even `sign --csc` leaves that claim to the provider. Read
   `docs/remote-signing.md` in the openSzigno repository before telling a
   user their signature will be accepted anywhere.
+- **A company-court filing is built here and signed in e-Szignó.**
+  `create --cegeljaras 2026` writes the unsigned e-cégeljárás dossier (role
+  titles, one `text/xml` form, whitelisted media types); the lawyer then
+  signs it with her own qualified signature and a timestamp (XAdES-T) in
+  e-Szignó. Never tell a user the court will accept it: see
+  `docs/cegeljaras.md`.
 
 ## Check the tool, and install this skill
 
@@ -378,6 +384,9 @@ openszigno verify FILE --json --trust-store DIR [--trust-list TL --lotl LOTL \
 openszigno create --output OUT.es3 --title T --document PATH[::TITLE[::MIME]] \
   [--zip] [--embed DOSSIER.es3] [--encrypt-for CERT] [--legacy-key-transport] \
   [--created RFC3339] --json
+openszigno create --output OUT.es3 --cegeljaras 2026 --title "Bejegyzési kérelem" \
+  --form FORM.xml --document "DEED.pdf::A létesítő okirat" \
+  [--company-form 9] [--company-name NAME] [--ack-email ADDR] --json
 openszigno sign IN.es3 --output OUT.es3 --key K [--cert C] \
   [--passphrase-file P] [--chain CA] [--scope document|dossier] \
   [--document SELECTOR] [--tsa URL --tsa-cert CA] [--signing-time RFC3339] \

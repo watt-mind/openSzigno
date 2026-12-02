@@ -24,6 +24,8 @@ pub enum ErrorCode {
     InvalidRecipientCertificate,
     UnsupportedRecipientKey,
     EncryptFailed,
+    InvalidCegeljarasProfile,
+    InvalidCegeljarasDocument,
 }
 
 impl ErrorCode {
@@ -43,6 +45,8 @@ impl ErrorCode {
             Self::InvalidRecipientCertificate => "invalid_recipient_certificate",
             Self::UnsupportedRecipientKey => "unsupported_recipient_key",
             Self::EncryptFailed => "encrypt_failed",
+            Self::InvalidCegeljarasProfile => "invalid_cegeljaras_profile",
+            Self::InvalidCegeljarasDocument => "invalid_cegeljaras_document",
         }
     }
 }
@@ -94,6 +98,8 @@ mod tests {
             ErrorCode::InvalidRecipientCertificate,
             ErrorCode::UnsupportedRecipientKey,
             ErrorCode::EncryptFailed,
+            ErrorCode::InvalidCegeljarasProfile,
+            ErrorCode::InvalidCegeljarasDocument,
         ] {
             let text = code.as_str();
             assert!(!text.is_empty());
