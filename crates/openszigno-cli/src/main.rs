@@ -27,6 +27,7 @@ use crate::commands::csc::csc_login;
 use crate::commands::extract::{extract, load_recipient_key};
 use crate::commands::inspect::inspect;
 use crate::commands::list::list;
+use crate::commands::preflight::preflight;
 use crate::commands::sign::sign;
 use crate::commands::skill::skill;
 use crate::commands::timestamp::timestamp;
@@ -94,6 +95,10 @@ fn main() -> ExitCode {
                 )),
             };
             ("extract", args.json, result)
+        }
+        Command::Preflight(args) => {
+            let result = preflight(&args);
+            ("preflight", args.json, result)
         }
         Command::ValidateStructure(args) => {
             let result = validate_structure(&args.file, &args.parse_options());

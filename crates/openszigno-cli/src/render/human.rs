@@ -468,6 +468,7 @@ pub(crate) fn write_human_success(command: &str, response: &Response) -> io::Res
                 )?;
             }
         }
+        "preflight" => write_preflight(&mut out, &response.data)?,
         "validate-structure" => {
             writeln!(
                 out,
@@ -487,6 +488,59 @@ pub(crate) fn write_human_success(command: &str, response: &Response) -> io::Res
         write_diagnostic(&format!("warning [{}]: {}", warning.code, warning.message));
     }
     Ok(())
+}
+
+/// The `preflight` report: one line per finding, the per-document facts, and
+/// the boundary of what was checked.
+fn write_preflight(out: &mut impl Write, data: &Value) -> io::Result<()> {
+    writeln!(
+        out,
+        "Preflight ({}, schema {}): {}",
+        display_json_string(&data["profile"]),
+        data["schema"],
+        display_json_string(&data["status"])
+    )?;
+    for finding in data["findings"].as_array().into_iter().flatten() {
+        let mut line = format!(
+            "  [{}] {}: {}",
+            display_json_string(&finding["status"]),
+            display_json_string(&finding["code"]),
+            display_json_string(&finding["detail"])
+        );
+        if let Some(documents) = finding["documents"].as_array() {
+            let list: Vec<String> = documents.iter().map(Value::to_string).collect();
+            line.push_str(&format!(" (documents {})", list.join(", ")));
+        }
+        if let Some(documents) = finding["undetermined"].as_array() {
+            let list: Vec<String> = documents.iter().map(Value::to_string).collect();
+            line.push_str(&format!(" (undetermined {})", list.join(", ")));
+        }
+        writeln!(out, "{line}")?;
+    }
+    for signature in data["signatures"].as_array().into_iter().flatten() {
+        writeln!(
+            out,
+            "  signature {}: placement={}, level={} (not verified)",
+            signature["index"],
+            display_json_string(&signature["placement"]),
+            display_json_string(&signature["level"])
+        )?;
+    }
+    for document in data["documents"].as_array().into_iter().flatten() {
+        let pdf = &document["pdf"];
+        if pdf.is_object() {
+            writeln!(
+                out,
+                "  document {}: pdf, pages={}, images={}, dpi={}, colour={}",
+                document["index"],
+                pdf["pages"],
+                pdf["images"],
+                pdf["dpi"],
+                display_json_string(&pdf["colour"])
+            )?;
+        }
+    }
+    writeln!(out, "{}", display_json_string(&data["notice"]))
 }
 
 /// A declared source size, or `?` when the profile omits `SourceSize`.

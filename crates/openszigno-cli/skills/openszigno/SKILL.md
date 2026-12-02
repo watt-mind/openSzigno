@@ -73,8 +73,9 @@ command, `create`, `sign` and `timestamp` included, verifies nothing.
   `create --cegeljaras 2026` writes the unsigned e-cégeljárás dossier (role
   titles, one `text/xml` form, whitelisted media types); the lawyer then
   signs it with her own qualified signature and a timestamp (XAdES-T) in
-  e-Szignó. Never tell a user the court will accept it: see
-  `docs/cegeljaras.md`.
+  e-Szignó. `preflight --cegeljaras` checks the court's rules before and
+  after signing (exit 8 on a failed finding); it verifies nothing. Never
+  tell a user the court will accept it: see `docs/cegeljaras.md`.
 
 ## Check the tool, and install this skill
 
@@ -387,6 +388,7 @@ openszigno create --output OUT.es3 --title T --document PATH[::TITLE[::MIME]] \
 openszigno create --output OUT.es3 --cegeljaras 2026 --title "Bejegyzési kérelem" \
   --form FORM.xml --document "DEED.pdf::A létesítő okirat" \
   [--company-form 9] [--company-name NAME] [--ack-email ADDR] --json
+openszigno preflight OUT.es3 --cegeljaras [--before-signing] --json
 openszigno sign IN.es3 --output OUT.es3 --key K [--cert C] \
   [--passphrase-file P] [--chain CA] [--scope document|dossier] \
   [--document SELECTOR] [--tsa URL --tsa-cert CA] [--signing-time RFC3339] \
