@@ -7,6 +7,7 @@ exit status, and limit is specified in
 
 | Document | Contents |
 | --- | --- |
+| [cegeljaras.md](cegeljaras.md) | Building a Hungarian company-registration (e-cégeljárás) e-dossier with `create --cegeljaras`, what the court's technical conditions require, and how the lawyer signs and submits it. |
 | [es3-specification.md](es3-specification.md) | Source/version scope, stable requirement IDs, implementation and test mapping, project policy distinctions, and known conformance gaps. |
 | [architecture.md](architecture.md) | Canonical reference: crate shape, format scope, parser safety model, limits, JSON envelope, stable error and warning codes, exit statuses, extraction policy, the `create` and `sign` authoring contracts, the `verify` pipeline with its check codes and algorithm policy, and the verification boundary. |
 | [research.md](research.md) | Research entry point, related implementation resources, other implementations reviewed, and the security conclusions that shaped the design. |

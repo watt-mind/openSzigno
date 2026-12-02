@@ -180,6 +180,11 @@ crates/openszigno-author/src/
   lib.rs      # DossierSpec/DocumentSpec, the limit checks, and build()
   render.rs   # the XML text: element order, escaping, fixed whitespace
   mime.rs     # extension to media type, and the caller's own type/subtype
+  cegeljaras/ # the e-cégeljárás profile behind `create --cegeljaras`:
+              #   mod.rs (schemas, procedure titles, the form rule, the media
+              #   type whitelist, company fields), pattern.rs (the XSD pattern
+              #   subset the role titles use), roles-2023.txt and
+              #   roles-2026.txt (the 194 attachment-role patterns per schema)
   sign/       # the signer behind `sign`: mod.rs (what to sign and the three
               #   passes that fill it in), dsig.rs (ds:SignedInfo and the
               #   octets each reference digests), xades.rs (the qualifying
@@ -239,6 +244,8 @@ allow-list, exposed as `openszigno_core::KNOWN_COMPATIBLE_NAMESPACES`:
 | `http://www.e-cegjegyzek.hu/2009/e-cegeljaras#` | Hungarian company court, 2009. |
 | `http://www.e-cegjegyzek.hu/2012/e-cegeljaras#` | Hungarian company court, 2012. |
 | `http://www.e-cegjegyzek.hu/2014/e-cegeljaras#` | Hungarian company court, 2014. |
+| `http://www.e-cegjegyzek.hu/2023/e-cegeljaras#` | Hungarian company court, 2023 (current; `create --cegeljaras 2023` writes it). |
+| `http://www.e-cegjegyzek.hu/2026/e-cegeljaras#` | Hungarian company court, 2026 (current; `create --cegeljaras 2026` writes it). |
 
 Rules:
 
@@ -523,6 +530,13 @@ These flags apply to every command that reads a dossier:
 | `--created <TIME>` | The creation date, as an RFC 3339 timestamp. Without it the current time is used. |
 | `--json` | Emit exactly one JSON object on stdout. |
 | `--allow-namespace <URI>` | Also accept an `--embed` dossier rooted in this namespace. Repeatable. |
+| `--cegeljaras <YEAR>` | Write an e-cégeljárás (company-registration) dossier against the court's 2023 or 2026 schema. Conflicts with `--embed`. See [The e-cégeljárás profile](#the-e-cégeljárás-profile). |
+| `--form <FILE>` | The application form, written first as `A kérelem formanyomtatványa`, `text/xml`. Requires `--cegeljaras`. |
+| `--company-form <CODE>` | The schema's company-form code (9 is a Kft.), written as `Cégforma`. Requires `--cegeljaras`; conflicts with `--company-registration-number`. |
+| `--company-registration-number <NUMBER>` | `CC-FF-NNNNNN`, written as `Cégjegyzékszám`. Requires `--cegeljaras`. |
+| `--company-name <NAME>` | Written as `Cégnév`, at most 255 characters. Requires `--cegeljaras`. |
+| `--company-seat <ADDRESS>` | Written as `Cégszékhely`, at most 255 characters. Requires `--cegeljaras`. |
+| `--ack-email <ADDRESS>` | Written as the dossier's `AckEmail`, where the court sends its acknowledgement. Requires `--cegeljaras`. |
 
 `sign` takes a `FILE` and accepts:
 
@@ -809,7 +823,7 @@ writes one compact line; this is pretty-printed:
 | `list` | `dossier`, plus `documents`: an array in source order with `index`, `title`, `creation_date`, `mime_type` (`media_type`, `subtype`, `extension`, `charset`), `source_size`, `object_ref`, `transforms`, and `nested_dossier`. `source_size` is `null` when the profile omits `SourceSize`. |
 | `extract` | `extracted` (array of `document_index`, `dossier_path`, `filename`, `path`, `bytes`, `detected_type`, `declared_type`, `decrypted`), `extracted_count`, `skipped_count`, `nested_dossiers_extracted`, `selected`. |
 | `validate-structure` | `valid_structure`, `documents`, `conformance_warnings`, `cryptographic_verification_performed` (always `false`). |
-| `create` | `output`, `bytes`, `created`, and `documents`: an array in the order written with `index`, `title`, `mime_type`, `source_size`, `transforms`, `nested_dossier`, and `object_ref`. See [The create command](#the-create-command). |
+| `create` | `output`, `bytes`, `created`, and `documents`: an array in the order written with `index`, `title`, `mime_type`, `source_size`, `transforms`, `nested_dossier`, and `object_ref`. With `--cegeljaras`, also `cegeljaras`: `schema` (the year) and `namespace`; the key is absent otherwise. See [The create command](#the-create-command). |
 | `sign` | `output`, `bytes`, and `signatures`: an array in the order written with `id`, `scope`, `document_index`, `algorithm`, `signing_time`, `timestamped`, and `signer` (`software` or `csc`). A `csc` entry also carries `credential_id` and `csc_specs`, the `specs` version the service reported. Neither is a secret; the bearer token never appears. See [The sign command](#the-sign-command). |
 | `verify` | `verdict`, `verification_time`, `policy`, `limits`, `counts`, `checks`, `documents`, `signatures`, `timestamps`. `documents` is the per-document coverage inventory and `timestamps` the container `es:TimeStamp` reports; both are always present, as empty arrays when there is nothing to report. See [The `verify` command](#the-verify-command). |
 
@@ -1005,6 +1019,8 @@ I/O and extraction policy.
 | `invalid_dossier_title` | author | 4 | The `create --title` value is empty, over 1024 bytes, or holds a control character. |
 | `unknown_mime_type` | author | 4 | No media type is registered for a `create` document's extension and none was given. |
 | `invalid_mime_type` | author | 4 | A `create` document's media type is not a bare `type/subtype`. |
+| `invalid_cegeljaras_profile` | author | 4 | A `create --cegeljaras` dossier title is not one of the six procedure kinds, or a company field or `--ack-email` is not one the schema accepts. |
+| `invalid_cegeljaras_document` | author | 4 | A `create --cegeljaras` document has no declared extension, a title that is not an attachment role of the schema, a media type outside the technical conditions' whitelist, or is a second application form or a form not declared `text/xml`. The message names the document by index. |
 | `zip_failed` | author | 4 | A `create --zip` payload could not be packed into a ZIP archive. Not reachable through any input this tool accepts. |
 | `invalid_recipient_certificate` | author, CLI | 4 | A `create --encrypt-for` file is not a readable X.509 certificate, in DER or in a PEM `CERTIFICATE` block, or is larger than 1 MiB. |
 | `unsupported_recipient_key` | author | 4 | A `create --encrypt-for` certificate carries a public key that is not RSA, or an RSA key too small to wrap the content-encryption key. |
@@ -1065,6 +1081,7 @@ Warning codes. Warnings never change the exit status by themselves:
 | `output_name_deduplicated` | `extract` | A document's output name was already taken in its directory, so it was renamed. |
 | `nested_dossier_depth_limit` | `extract` | An embedded dossier was kept as a file because `--max-depth` was reached. |
 | `recipient_certificate_expired` | `create` | An `--encrypt-for` certificate has already expired; the document was encrypted for it anyway, because decryption never consults a recipient certificate's validity. The message names the recipient by its position on the command line. |
+| `cegeljaras_signature_required` | `create --cegeljaras` | The company court accepts only a signed dossier, at least XAdES-T, signed as a whole or document by document; the one `create` wrote is unsigned. |
 | `created_dossier_unsigned` | `create` | The dossier that was written carries no signature and no timestamp. Every successful `create` reports it, last. |
 | `signed_dossier_unverified` | `sign` | A signature was produced and nothing was checked. Every successful `sign` reports it. |
 | `timestamped_dossier_unverified` | `timestamp` | A timestamp token was obtained and embedded, and nothing was checked. Every successful `timestamp` reports it. |
@@ -3373,6 +3390,48 @@ an embedded document this tool cannot read back; a file that does not parse
 fails with the structural code the parser produced. It is titled
 `<stem>.dosszie` and declared `application/nldossier2`, which is what makes
 `list` report it as a nested dossier and `extract` expand it.
+
+### The e-cégeljárás profile
+
+`--cegeljaras 2023` or `--cegeljaras 2026` writes a company-registration
+e-dossier against the court's `e-cegeljaras<YEAR>.xsd` instead of the default
+profile. The workflow, from building to signing in e-Szignó, is in
+[cegeljaras.md](cegeljaras.md). What changes:
+
+- The root and every profile element are in
+  `http://www.e-cegjegyzek.hu/<YEAR>/e-cegeljaras#`, `Documents/@Id` is the
+  fixed `Object0`, and `DossierProfile/@OBJREF` names it.
+- `--title` must be one of the six procedure kinds the schema enumerates
+  (`Bejegyzési kérelem`, `Ismételt bejegyzési kérelem`,
+  `Változás bejegyzési kérelem`, `Névfoglalási kérelem`, `Egyéb beadvány`,
+  `Hiánypótlás`).
+- After `CreationDate`, the profile carries `Cégforma` or `Cégjegyzékszám`,
+  then `Cégnév` and `Cégszékhely`, each with `Custom="true"`, for the options
+  that were given; `--ack-email` becomes the root's `AckEmail`.
+- Every document title must match one of the schema's 194 attachment-role
+  patterns as a whole, under XSD pattern semantics (parentheses group, `.`
+  is any character). The patterns are reproduced in
+  `crates/openszigno-author/src/cegeljaras/` as interoperability data; the
+  schema itself is not vendored. The title rules extraction applies still
+  hold, so the roles holding a `/` or longer than 240 bytes cannot be
+  written.
+- A title carries no extension here, so the declared `extension` comes from
+  the input file's name, lowercased. The schema requires one; a document
+  with neither is refused.
+- The application form is the `--form` file, or a `--document` titled
+  `A kérelem formanyomtatványa`; there is at most one, and it is `text/xml`.
+  Every other document must be `text/plain`, `application/pdf`,
+  `application/vnd.eszigno3+xml`, `application/nldossier2`,
+  `application/vnd.etsi.asic-e+zip` or `application/vnd.etsi.asic-s+zip`.
+- `--embed` is refused at parse time, since its `.dosszie` title is not a
+  role; embed a dossier as `--document FILE.es3::ROLE`.
+
+Without `--cegeljaras` the output is byte-for-byte what it was. The result
+reads back through every command without `--allow-namespace`, because both
+namespaces are on the known-compatible list. The run adds the
+`cegeljaras_signature_required` warning: the court accepts only a signed
+dossier, and `sign` does not yet write the court's signature-profile shape or
+reach a smart card, so the lawyer signs the dossier in e-Szignó.
 
 ### Encrypting for a recipient
 
