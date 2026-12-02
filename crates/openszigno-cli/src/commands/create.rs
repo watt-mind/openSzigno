@@ -9,6 +9,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use openszigno_author::cegeljaras::{self, Company, Profile, Schema};
 use openszigno_author::{DocumentSpec, DossierSpec, Encryption, KeyTransport, Recipient};
 use openszigno_core::{Limits, ParseOptions};
 use openszigno_verify::{Clock, SystemClock, format_rfc3339};
@@ -241,16 +242,65 @@ fn expiry_warnings(encryption: Option<&Encryption>, now: i64) -> Vec<Notice> {
         .collect()
 }
 
-/// Build the specification the author crate takes, from the command line.
-fn build_spec(args: &CreateArgs, options: &ParseOptions) -> Result<DossierSpec, CliError> {
-    let mut documents = Vec::with_capacity(args.document.len() + args.embed.len());
+/// The extension of an input file's name, for a document whose title carries
+/// none: an e-cégeljárás role title is not a filename, but the schema still
+/// requires the profile to declare one.
+fn path_extension(value: &str) -> Option<String> {
+    let path = Path::new(value.split("::").next().unwrap_or_default());
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase)
+}
+
+/// The `--form` document: the one title and the one media type the technical
+/// conditions allow for the application form.
+fn form_spec(path: &Path, compress: bool, limits: &Limits) -> Result<DocumentSpec, CliError> {
+    Ok(DocumentSpec {
+        bytes: read_bounded(path, limits.max_decoded_document_bytes)?,
+        title: cegeljaras::FORM_TITLE.to_owned(),
+        media_type: Some(cegeljaras::FORM_MEDIA_TYPE.to_owned()),
+        compress,
+        encrypt: true,
+    })
+}
+
+/// The e-cégeljárás profile the command line asks for, if any.
+fn cegeljaras_profile(args: &CreateArgs) -> Option<Profile> {
+    let options = &args.cegeljaras;
+    let schema = Schema::from_year(options.cegeljaras?)?;
+    Some(Profile {
+        schema,
+        company: Company {
+            form: options.company_form,
+            registration_number: options.company_registration_number.clone(),
+            name: options.company_name.clone(),
+            seat: options.company_seat.clone(),
+        },
+        ack_email: options.ack_email.clone(),
+    })
+}
+
+/// Build the specification the author crate takes, from the command line,
+/// with the extension each input file's name carries, in document order.
+fn build_spec(
+    args: &CreateArgs,
+    options: &ParseOptions,
+) -> Result<(DossierSpec, Vec<Option<String>>), CliError> {
+    let mut documents = Vec::with_capacity(args.document.len() + args.embed.len() + 1);
+    let mut extensions = Vec::with_capacity(documents.capacity());
+    if let Some(form) = &args.cegeljaras.form {
+        documents.push(form_spec(form, args.zip, &options.limits)?);
+        extensions.push(Some("xml".to_owned()));
+    }
     for value in &args.document {
         documents.push(document_spec(value, args.zip, &options.limits)?);
+        extensions.push(path_extension(value));
     }
     for path in &args.embed {
         documents.push(embed_spec(path, options)?);
+        extensions.push(None);
     }
-    Ok(DossierSpec {
+    let spec = DossierSpec {
         title: args.title.clone(),
         created: args.created.as_ref().map_or_else(
             || format_rfc3339(SystemClock.unix_time()),
@@ -258,7 +308,8 @@ fn build_spec(args: &CreateArgs, options: &ParseOptions) -> Result<DossierSpec, 
         ),
         documents,
         encryption: encryption(args)?,
-    })
+    };
+    Ok((spec, extensions))
 }
 
 pub(crate) fn create(args: &CreateArgs) -> CliResult {
@@ -267,22 +318,43 @@ pub(crate) fn create(args: &CreateArgs) -> CliResult {
 }
 
 fn run(args: &CreateArgs, options: &ParseOptions) -> Result<Success, CliError> {
-    let spec = build_spec(args, options)?;
+    let (spec, extensions) = build_spec(args, options)?;
     let mut warnings = expiry_warnings(spec.encryption.as_ref(), SystemClock.unix_time());
-    let dossier = openszigno_author::build(&spec, &options.limits).map_err(CliError::authoring)?;
+    let profile = cegeljaras_profile(args);
+    let dossier = match &profile {
+        Some(profile) => {
+            openszigno_author::build_cegeljaras(&spec, profile, &extensions, &options.limits)
+        }
+        None => openszigno_author::build(&spec, &options.limits),
+    }
+    .map_err(CliError::authoring)?;
     write_new_file(&args.output, &dossier.bytes)?;
+    let mut data = json!({
+        "output": args.output.to_string_lossy(),
+        "bytes": dossier.bytes.len(),
+        "created": spec.created,
+        "documents": dossier.documents,
+    });
+    if let Some(profile) = &profile {
+        warnings.push(Notice {
+            code: "cegeljaras_signature_required".to_owned(),
+            message: "the company court accepts only a signed e-dossier: sign it with a \
+                      qualified signature and a signature timestamp (at least XAdES-T), \
+                      over the whole dossier or every document, before submitting it"
+                .to_owned(),
+        });
+        data["cegeljaras"] = json!({
+            "schema": profile.schema.year(),
+            "namespace": profile.schema.namespace(),
+        });
+    }
     warnings.push(Notice {
         code: "created_dossier_unsigned".to_owned(),
         message: "the dossier carries no signature and no timestamp".to_owned(),
     });
     Ok(Success {
         input: input_info(),
-        data: json!({
-            "output": args.output.to_string_lossy(),
-            "bytes": dossier.bytes.len(),
-            "created": spec.created,
-            "documents": dossier.documents,
-        }),
+        data,
         warnings,
         payload: None,
         exit: 0,
