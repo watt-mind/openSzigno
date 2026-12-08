@@ -231,6 +231,16 @@ source at all. See [The create command](#the-create-command) and
   (case-insensitively) or whose declared extension is `dosszie` embeds another
   complete dossier; it is reported as `nested_dossier` and, by default,
   expanded recursively by `extract`.
+- A signature may carry documents of its own: an `es:Document` inside the
+  `es:Comment` of its `es:SignatureProfile`. Company-court receipts
+  (`.et3`, *Digitális tértivevény*) keep their readable result there, the
+  *Informatikai vizsgálat eredménye* PDF. Such a document is parsed with the
+  same rules as an `es:Documents` member, counts against the same
+  `max_documents` limit, and is appended after the `es:Documents` members in
+  source order. It carries `signature_comment` (`signature_index`, the
+  signature's position among every `ds:Signature` in document order, and
+  `signature_id`); the key is absent on ordinary documents. `list`, `inspect`
+  and `extract` treat it like any other document, so a receipt lists two.
 
 ## Namespace policy
 
@@ -822,7 +832,7 @@ writes one compact line; this is pretty-printed:
 | Command | `data` fields |
 | --- | --- |
 | `inspect` | `dossier`, `limits`, `capabilities`. |
-| `list` | `dossier`, plus `documents`: an array in source order with `index`, `title`, `creation_date`, `mime_type` (`media_type`, `subtype`, `extension`, `charset`), `source_size`, `object_ref`, `transforms`, and `nested_dossier`. `source_size` is `null` when the profile omits `SourceSize`. |
+| `list` | `dossier`, plus `documents`: an array in source order with `index`, `title`, `creation_date`, `mime_type` (`media_type`, `subtype`, `extension`, `charset`), `source_size`, `object_ref`, `transforms`, and `nested_dossier`, plus `signature_comment` (`signature_index`, `signature_id`) on a document attached to a signature. `source_size` is `null` when the profile omits `SourceSize`. |
 | `extract` | `extracted` (array of `document_index`, `dossier_path`, `filename`, `path`, `bytes`, `detected_type`, `declared_type`, `decrypted`), `extracted_count`, `skipped_count`, `nested_dossiers_extracted`, `selected`. |
 | `validate-structure` | `valid_structure`, `documents`, `conformance_warnings`, `cryptographic_verification_performed` (always `false`). |
 | `preflight` | `profile` (`cegeljaras`), `schema` (2023, 2026, or `null`), `status`, `summary`, `findings`, `signatures`, `documents`, and `notice`. See [The preflight command](#the-preflight-command). |
@@ -1384,7 +1394,9 @@ and whose second document nothing signs is not a signed dossier, and until
 this section existed the tool reported that case as if it were.
 
 `verify` therefore reports, for every `es:Document` in `es:Documents` in source
-order, which signatures cover it and how. Coverage is decided by **resolved
+order, and then for every document attached to a signature (see
+`signature_comment` under the document model), which signatures cover it and
+how. Coverage is decided by **resolved
 references** and the implemented [reference-scope](#reference-scope) rules.
 Placement alone never grants coverage: it selects which mandated set applies,
 and a signature whose mandated set is incomplete covers nothing, because the
@@ -1394,6 +1406,12 @@ container's own rule for what that signature must reference was not met.
 | --- | --- |
 | `direct` | A document-level signature placed in **that** `es:Document`, whose reference scope is complete and whose references resolve to that document's `es:DocumentProfile` and its payload `ds:Object`. |
 | `frame` | A dossier-level signature whose reference scope is complete and whose references resolve to `es:Documents`, or to an ancestor of it, so the document sits inside what was signed. |
+
+A document attached to a signature can be covered only by that signature, and
+only `direct`: its reference scope must be complete and one of its resolved
+references must include the attachment's payload `ds:Object`, which in
+practice is the reference to its own `es:SignatureProfile`. If that signature
+could not be evaluated, the attachment is `undetermined`.
 
 An element counts as covered when it is inside the [effective node
 set](#the-effective-node-set) of one of the signature's references, which is

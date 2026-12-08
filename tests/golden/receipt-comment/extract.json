@@ -1,0 +1,44 @@
+{
+  "command": "extract",
+  "data": {
+    "extracted": [
+      {
+        "bytes": 475,
+        "declared_type": "text/xml",
+        "decrypted": false,
+        "detected_type": "xml",
+        "document_index": 0,
+        "dossier_path": "0",
+        "filename": "acknowledgement.xml",
+        "path": "acknowledgement.xml"
+      },
+      {
+        "bytes": 53,
+        "declared_type": "text/plain",
+        "decrypted": false,
+        "detected_type": "text",
+        "document_index": 1,
+        "dossier_path": "1",
+        "filename": "Synthetic check result.txt",
+        "path": "Synthetic check result.txt"
+      }
+    ],
+    "extracted_count": 2,
+    "nested_dossiers_extracted": 0,
+    "selected": null,
+    "skipped_count": 0
+  },
+  "errors": [],
+  "input": {
+    "bytes": 4142,
+    "format": "microsec-es3"
+  },
+  "ok": true,
+  "schema_version": 1,
+  "warnings": [
+    {
+      "code": "cryptographic_verification_not_performed",
+      "message": "signature and timestamp material was counted but not verified"
+    }
+  ]
+}

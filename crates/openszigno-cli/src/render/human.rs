@@ -137,9 +137,13 @@ pub(crate) fn write_human_success(command: &str, response: &Response) -> io::Res
                 } else {
                     ""
                 };
+                let attached = match document["signature_comment"]["signature_index"].as_u64() {
+                    Some(signature) => format!(" | attached to signature {signature}"),
+                    None => String::new(),
+                };
                 writeln!(
                     out,
-                    "[{}] {} | {}/{} | {} B | {}{}{}",
+                    "[{}] {} | {}/{} | {} B | {}{}{}{}",
                     document["index"],
                     display_json_string(&document["title"]),
                     display_json_string(&document["mime_type"]["media_type"]),
@@ -147,7 +151,8 @@ pub(crate) fn write_human_success(command: &str, response: &Response) -> io::Res
                     display_source_size(&document["source_size"]),
                     document["transforms"],
                     encrypted,
-                    nested
+                    nested,
+                    attached
                 )?;
             }
             writeln!(

@@ -2,8 +2,8 @@ use roxmltree::Node;
 
 use crate::xml::{XmlSource, id_map};
 use crate::{
-    Document, Dossier, Error, ErrorCode, Limits, MimeType, ParseOptions, StructuralWarning,
-    StructuralWarningCode, XMLDSIG_NAMESPACE,
+    Document, Dossier, Error, ErrorCode, Limits, MimeType, ParseOptions, SignatureComment,
+    StructuralWarning, StructuralWarningCode, XMLDSIG_NAMESPACE,
 };
 
 pub(crate) fn parse(bytes: &[u8], options: &ParseOptions) -> Result<Dossier, Error> {
@@ -88,6 +88,8 @@ pub(crate) fn parse(bytes: &[u8], options: &ParseOptions) -> Result<Dossier, Err
         )?);
     }
 
+    parse_signature_comments(root, namespace, limits, &mut documents, &mut warnings)?;
+
     let (signatures, timestamps) =
         crate::inventory::build(root, namespace, &document_nodes_by_index, &mut warnings);
 
@@ -110,6 +112,78 @@ pub(crate) fn parse(bytes: &[u8], options: &ParseOptions) -> Result<Dossier, Err
         timestamps,
         warnings,
     })
+}
+
+/// Model the documents a signer attached to a signature.
+///
+/// An `es:Comment` inside a signature's `es:SignatureProfile` may carry an
+/// `es:Document` of its own. Company-court receipts put their human-readable
+/// result there ("Informatikai vizsgálat eredménye", a PDF), outside
+/// `es:Documents`. Such a document is parsed with exactly the rules of an
+/// `es:Documents` member and appended after them, marked with the signature it
+/// belongs to; one without a `DocumentProfile` is reported and skipped, as in
+/// `es:Documents`.
+fn parse_signature_comments(
+    root: Node<'_, '_>,
+    namespace: &str,
+    limits: &Limits,
+    documents: &mut Vec<Document>,
+    warnings: &mut Vec<StructuralWarning>,
+) -> Result<(), Error> {
+    let signatures: Vec<_> = root
+        .descendants()
+        .filter(|node| is_element(*node, XMLDSIG_NAMESPACE, "Signature"))
+        .collect();
+    let comments = root.descendants().filter(|node| {
+        is_element(*node, namespace, "Comment")
+            && node
+                .parent()
+                .is_some_and(|parent| is_element(parent, namespace, "SignatureProfile"))
+    });
+    for comment in comments {
+        let Some(signature) = comment
+            .ancestors()
+            .find(|node| is_element(*node, XMLDSIG_NAMESPACE, "Signature"))
+        else {
+            continue;
+        };
+        let signature_index = signatures
+            .iter()
+            .position(|candidate| *candidate == signature)
+            .expect("the owning signature is one of the dossier's signatures");
+        for (position, node) in direct_children(comment, namespace, "Document").enumerate() {
+            let mut profiles = direct_children(node, namespace, "DocumentProfile");
+            let Some(profile) = profiles.next() else {
+                warnings.push(StructuralWarning {
+                    code: StructuralWarningCode::DocumentWithoutProfile,
+                    message: format!(
+                        "comment Document at position {position} of signature {signature_index} has no DocumentProfile and was skipped"
+                    ),
+                });
+                continue;
+            };
+            if profiles.next().is_some() {
+                return Err(Error::new(
+                    ErrorCode::InvalidXml,
+                    "multiple DocumentProfile elements where one is required",
+                ));
+            }
+            if documents.len() >= limits.max_documents {
+                return Err(Error::new(
+                    ErrorCode::TooManyDocuments,
+                    format!("dossier exceeds {} documents", limits.max_documents),
+                ));
+            }
+            let index = documents.len();
+            let mut document = parse_document(node, profile, index, namespace, limits, warnings)?;
+            document.signature_comment = Some(SignatureComment {
+                signature_index,
+                signature_id: id_attribute(signature).filter(|id| !id.is_empty()),
+            });
+            documents.push(document);
+        }
+    }
+    Ok(())
 }
 
 fn parse_document(
@@ -183,6 +257,7 @@ fn parse_document(
         object_ref,
         transforms,
         nested_dossier,
+        signature_comment: None,
         payload,
     })
 }

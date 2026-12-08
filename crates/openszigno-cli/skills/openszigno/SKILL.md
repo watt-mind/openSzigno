@@ -133,7 +133,10 @@ returns `data.documents[]` in source order with `index`, `title`,
 `mime_type` (`media_type`, `subtype`, `extension`), `source_size`,
 `object_ref`, `transforms` and `nested_dossier`: `index` and `object_ref`
 are the selectors below, and `nested_dossier: true` is a dossier embedded as
-a document. An unknown root namespace fails with `wrong_root`; if the user
+a document. A document with `signature_comment` is attached to that
+signature rather than listed in `es:Documents`: a company-court receipt
+(`.et3`) has two, the `acknowledgement.xml` and the *Informatikai vizsgálat
+eredménye* PDF, and both extract. An unknown root namespace fails with `wrong_root`; if the user
 confirms it is an e-Szigno variant, add `--allow-namespace URI` (repeatable)
 to every command.
 

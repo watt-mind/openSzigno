@@ -299,7 +299,92 @@ pub(crate) fn document_coverage<'a, 'input>(
             reason,
         });
     }
+    for document in dossier
+        .documents
+        .iter()
+        .filter(|document| document.signature_comment.is_some())
+    {
+        report.push(comment_coverage(document, &sources, signature_nodes));
+    }
     report
+}
+
+/// The coverage of one document attached to a signature through the
+/// `es:Comment` of its `es:SignatureProfile`.
+///
+/// Only the owning signature can cover it, and only directly: its reference
+/// scope must be complete and one of its resolved references must include the
+/// comment's payload `ds:Object`, which in practice is the reference to the
+/// `es:SignatureProfile` itself. A signature that could not be evaluated
+/// leaves the document `undetermined`, never `uncovered`.
+fn comment_coverage(
+    document: &openszigno_core::Document,
+    sources: &[CoverageSource<'_, '_>],
+    signature_nodes: &[Node<'_, '_>],
+) -> DocumentCoverage {
+    let owner = document
+        .signature_comment
+        .as_ref()
+        .and_then(|comment| signature_nodes.get(comment.signature_index))
+        .and_then(|node| sources.iter().find(|source| source.node == *node));
+    let payload = owner.and_then(|source| {
+        source.node.descendants().find(|node| {
+            node.is_element()
+                && node.tag_name().namespace() == Some(XMLDSIG_NAMESPACE)
+                && node.tag_name().name() == "Object"
+                && id_of(*node) == Some(document.object_ref.as_str())
+        })
+    });
+    let mut covered_by = Vec::new();
+    let mut undetermined = None;
+    if let Some(source) = owner {
+        if let Some(reason) = source.coverage.undetermined {
+            undetermined = Some(reason);
+        } else if let (Some(signature_index), Some(object)) = (source.signature_index, payload)
+            && source.coverage.scope_complete
+            && covers(&source.coverage.scopes, object)
+        {
+            covered_by.push(CoveringSignature {
+                signature_index,
+                via: CoverageVia::Direct,
+                verdict: source.verdict,
+            });
+        }
+    }
+    let (coverage, reason) = match covered_by.first().map(|entry| entry.verdict) {
+        Some(Verdict::Valid) => (CoverageState::Covered, None),
+        Some(verdict) => (
+            CoverageState::CoveredUnverified,
+            Some(format!(
+                "this document is attached to signature {}, which covers it but did not verify; its verdict is {}",
+                covered_by[0].signature_index,
+                verdict.as_str()
+            )),
+        ),
+        None => match undetermined {
+            Some(why) => (
+                CoverageState::Undetermined,
+                Some(format!(
+                    "the signature this document is attached to could not be evaluated: {why}"
+                )),
+            ),
+            None => (
+                CoverageState::Uncovered,
+                Some(
+                    "this document is attached to a signature whose resolved references do not include it"
+                        .to_owned(),
+                ),
+            ),
+        },
+    };
+    DocumentCoverage {
+        index: Some(document.index),
+        object_ref: Some(document.object_ref.clone()),
+        nested_dossier: document.nested_dossier,
+        coverage,
+        covered_by,
+        reason,
+    }
 }
 
 pub(crate) fn coverage_count(documents: &[DocumentCoverage], state: CoverageState) -> usize {
