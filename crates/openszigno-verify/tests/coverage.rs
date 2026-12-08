@@ -10,10 +10,10 @@
 mod common;
 
 use common::{
-    C14N_EXC, CertSpec, CrlSpec, DossierSpec, ENVELOPED_URI, ExtraDocumentSpec, RefSpec, SigSpec,
-    SigningCertificateSpec, TestKey, TimestampSpec, XSLT_URI, build, build_crl, document_signature,
-    dossier_signature, extended_key_usage_extension, issued_by, keys, rsa_key, self_signed,
-    signature_comment, tamper,
+    C14N_EXC, CertSpec, CrlSpec, DossierSpec, ENVELOPED_URI, ESZIGNO_NS, ExtraDocumentSpec,
+    RefSpec, SigSpec, SigningCertificateSpec, TestKey, TimestampSpec, XSLT_URI, build, build_crl,
+    document_signature, dossier_signature, extended_key_usage_extension, issued_by, keys, rsa_key,
+    self_signed, signature_comment, tamper,
 };
 use openszigno_verify::codes::{CheckCode, CheckStatus};
 use openszigno_verify::{
@@ -611,6 +611,40 @@ fn an_attachment_outside_the_signed_scope_is_not_covered() {
 
     assert_eq!(report.documents.len(), 2);
     assert!(report.documents[1].covered_by.is_empty());
-    assert_ne!(report.documents[1].coverage, CoverageState::Covered);
+    assert_eq!(report.documents[1].coverage, CoverageState::Uncovered);
+    assert_ne!(report.verdict, Verdict::Valid);
+}
+
+/// An unsigned `ds:Object` appended to a valid, scope-complete signature can
+/// carry its own `es:SignatureProfile` with an attached document. The parser
+/// attaches it to that signature, but no reference covers it, so it must stay
+/// uncovered and keep the dossier from being valid.
+#[test]
+fn an_attachment_in_an_unsigned_object_of_a_valid_signature_is_not_covered() {
+    let pki = pki();
+    let mut signature = commented_document_signature(&pki);
+    signature.decoy_objects.push(format!(
+        "<ds:Object Id=\"decoy-obj\"><es:SignatureProfile xmlns:es=\"{ESZIGNO_NS}\">{}</es:SignatureProfile></ds:Object>",
+        signature_comment("decoy", b"unsigned attachment")
+    ));
+    let spec = DossierSpec {
+        document_signature: Some(signature),
+        ..Default::default()
+    };
+    let report = run_trusted(&build(&spec, &[("doc", &pki.signer_key)]), &pki);
+
+    assert_eq!(report.signatures[0].verdict, Verdict::Valid);
+    assert_eq!(report.documents.len(), 3);
+    let attached = |object: &str| {
+        report
+            .documents
+            .iter()
+            .find(|document| document.object_ref.as_deref() == Some(object))
+            .expect("the attached document is reported")
+    };
+    assert_eq!(attached("comment-obj-doc").coverage, CoverageState::Covered);
+    let decoy = attached("comment-obj-decoy");
+    assert!(decoy.covered_by.is_empty());
+    assert_eq!(decoy.coverage, CoverageState::Uncovered);
     assert_ne!(report.verdict, Verdict::Valid);
 }

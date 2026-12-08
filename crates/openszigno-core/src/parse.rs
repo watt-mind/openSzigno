@@ -130,10 +130,13 @@ fn parse_signature_comments(
     documents: &mut Vec<Document>,
     warnings: &mut Vec<StructuralWarning>,
 ) -> Result<(), Error> {
-    let signatures: Vec<_> = root
+    let signatures: std::collections::HashMap<_, usize> = root
         .descendants()
         .filter(|node| is_element(*node, XMLDSIG_NAMESPACE, "Signature"))
+        .enumerate()
+        .map(|(index, node)| (node.id(), index))
         .collect();
+    let mut skipped = 0usize;
     let comments = root.descendants().filter(|node| {
         is_element(*node, namespace, "Comment")
             && node
@@ -147,13 +150,17 @@ fn parse_signature_comments(
         else {
             continue;
         };
-        let signature_index = signatures
-            .iter()
-            .position(|candidate| *candidate == signature)
-            .expect("the owning signature is one of the dossier's signatures");
+        let signature_index = signatures[&signature.id()];
         for (position, node) in direct_children(comment, namespace, "Document").enumerate() {
+            if documents.len() + skipped >= limits.max_documents {
+                return Err(Error::new(
+                    ErrorCode::TooManyDocuments,
+                    format!("dossier exceeds {} documents", limits.max_documents),
+                ));
+            }
             let mut profiles = direct_children(node, namespace, "DocumentProfile");
             let Some(profile) = profiles.next() else {
+                skipped += 1;
                 warnings.push(StructuralWarning {
                     code: StructuralWarningCode::DocumentWithoutProfile,
                     message: format!(
@@ -166,12 +173,6 @@ fn parse_signature_comments(
                 return Err(Error::new(
                     ErrorCode::InvalidXml,
                     "multiple DocumentProfile elements where one is required",
-                ));
-            }
-            if documents.len() >= limits.max_documents {
-                return Err(Error::new(
-                    ErrorCode::TooManyDocuments,
-                    format!("dossier exceeds {} documents", limits.max_documents),
                 ));
             }
             let index = documents.len();

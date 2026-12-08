@@ -317,6 +317,16 @@ pub(crate) fn document_coverage<'a, 'input>(
 /// comment's payload `ds:Object`, which in practice is the reference to the
 /// `es:SignatureProfile` itself. A signature that could not be evaluated
 /// leaves the document `undetermined`, never `uncovered`.
+/// The `DocumentProfile` beside an attached document's payload object.
+fn comment_profile<'a, 'input>(object: Node<'a, 'input>) -> Option<Node<'a, 'input>> {
+    let document = object.parent()?;
+    document.children().find(|node| {
+        node.is_element()
+            && node.tag_name().name() == "DocumentProfile"
+            && node.tag_name().namespace() == document.tag_name().namespace()
+    })
+}
+
 fn comment_coverage(
     document: &openszigno_core::Document,
     sources: &[CoverageSource<'_, '_>],
@@ -343,6 +353,8 @@ fn comment_coverage(
         } else if let (Some(signature_index), Some(object)) = (source.signature_index, payload)
             && source.coverage.scope_complete
             && covers(&source.coverage.scopes, object)
+            && comment_profile(object)
+                .is_some_and(|profile| covers(&source.coverage.scopes, profile))
         {
             covered_by.push(CoveringSignature {
                 signature_index,
