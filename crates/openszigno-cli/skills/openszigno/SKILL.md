@@ -136,9 +136,9 @@ are the selectors below, and `nested_dossier: true` is a dossier embedded as
 a document. A document with `signature_comment` is attached to that
 signature rather than listed in `es:Documents`: a company-court receipt
 (`.et3`) has two, the `acknowledgement.xml` and the *Informatikai vizsgálat
-eredménye* PDF, and both extract. An unknown root namespace fails with `wrong_root`; if the user
-confirms it is an e-Szigno variant, add `--allow-namespace URI` (repeatable)
-to every command.
+eredménye* PDF, and both extract. An unknown root namespace fails with
+`wrong_root`; if the user confirms it is an e-Szigno variant, add
+`--allow-namespace URI` (repeatable) to every command.
 
 ### 2. Extract
 
