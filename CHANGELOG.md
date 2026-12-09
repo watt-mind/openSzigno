@@ -12,6 +12,15 @@ While the project is pre-1.0, the JSON envelope is versioned separately by its
 
 ### Added
 
+- Documents attached to a signature, in the `es:Comment` of its
+  `es:SignatureProfile`, are now modelled. A company-court receipt (`.et3`)
+  keeps its *Informatikai vizsgálat eredménye* PDF there, so `inspect` and
+  `list` now show two documents, `extract` writes the PDF beside
+  `acknowledgement.xml`, and `verify` reports the PDF's coverage through the
+  signature it is attached to. Such a document carries `signature_comment`
+  (`signature_index`, `signature_id`) in the JSON; ordinary documents do not.
+  `extract --stdout` on a receipt now needs `--document`.
+
 - `create --cegeljaras 2023|2026` writes a Hungarian company-registration
   e-dossier (e-akta) against the court's `e-cegeljaras2023.xsd` or
   `e-cegeljaras2026.xsd`: the court's namespace, `Documents Id="Object0"`, a

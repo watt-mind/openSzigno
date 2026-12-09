@@ -1,0 +1,106 @@
+{
+  "command": "list",
+  "data": {
+    "documents": [
+      {
+        "creation_date": "2026-01-01T00:00:00Z",
+        "index": 0,
+        "mime_type": {
+          "charset": null,
+          "extension": "xml",
+          "media_type": "text",
+          "subtype": "xml"
+        },
+        "nested_dossier": false,
+        "object_ref": "DocumentObject1",
+        "source_size": 475,
+        "title": "acknowledgement.xml",
+        "transforms": [
+          "zip",
+          "base64"
+        ]
+      },
+      {
+        "creation_date": "2026-01-01T00:00:00Z",
+        "index": 1,
+        "mime_type": {
+          "charset": "UTF-8",
+          "extension": "txt",
+          "media_type": "text",
+          "subtype": "plain"
+        },
+        "nested_dossier": false,
+        "object_ref": "CommentObject1",
+        "signature_comment": {
+          "signature_id": "Signature1",
+          "signature_index": 0
+        },
+        "source_size": 53,
+        "title": "Synthetic check result",
+        "transforms": [
+          "zip",
+          "base64"
+        ]
+      }
+    ],
+    "dossier": {
+      "category": "electronic acknowledgement",
+      "creation_date": "2026-01-01T00:00:00Z",
+      "documents": 2,
+      "namespace": "https://www.microsec.hu/ds/e-szigno30#",
+      "nested_dossiers": 0,
+      "signature_inventory": {
+        "signatures": [
+          {
+            "canonicalization_method": "http://www.w3.org/2001/10/xml-exc-c14n#",
+            "claimed_signing_time": null,
+            "digest_methods": [
+              "http://www.w3.org/2001/04/xmlenc#sha256"
+            ],
+            "document_index": 0,
+            "evidence": {
+              "archive_timestamps": 0,
+              "certificates": 0,
+              "crls": 0,
+              "ocsp_responses": 0,
+              "signature_timestamps": 0
+            },
+            "id": "Signature1",
+            "key_info_certificates": 0,
+            "parent_signature_id": null,
+            "placement": "document",
+            "reference_count": 3,
+            "reference_uris": [
+              "#DocumentObject1",
+              "#SignatureProfile1",
+              "#DocumentProfile1"
+            ],
+            "signature_method": "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+            "xades_namespace": null,
+            "xades_properties": []
+          }
+        ],
+        "timestamps": [],
+        "verified": false
+      },
+      "signatures_present": 1,
+      "signatures_verified": false,
+      "timestamps_present": 0,
+      "title": "Unsigned synthetic receipt fixture",
+      "xml_encoding": "UTF-8"
+    }
+  },
+  "errors": [],
+  "input": {
+    "bytes": 4142,
+    "format": "microsec-es3"
+  },
+  "ok": true,
+  "schema_version": 1,
+  "warnings": [
+    {
+      "code": "cryptographic_verification_not_performed",
+      "message": "signature and timestamp material was counted but not verified"
+    }
+  ]
+}

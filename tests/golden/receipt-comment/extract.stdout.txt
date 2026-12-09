@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<es:Acknowledge xmlns:es="https://www.microsec.hu/ds/e-szigno30#" xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><es:CreationDate>2026-01-01T00:00:00Z</es:CreationDate><es:SourceLocation>/synthetic/receipt/100000000000001</es:SourceLocation><es:FileDigest><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=</ds:DigestValue></es:FileDigest></es:Acknowledge>
