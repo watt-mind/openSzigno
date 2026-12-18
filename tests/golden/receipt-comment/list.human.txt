@@ -1,0 +1,4 @@
+Unsigned synthetic receipt fixture
+[0] acknowledgement.xml | text/xml | 475 B | ["zip","base64"]
+[1] Synthetic check result | text/plain | 53 B | ["zip","base64"] | attached to signature 0
+Signatures/timestamps are listed by presence only; none were verified.

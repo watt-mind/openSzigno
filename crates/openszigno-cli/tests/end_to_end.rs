@@ -28,12 +28,7 @@ const ID_KP_TIME_STAMPING: &str = "1.3.6.1.5.5.7.3.8";
 const AT: &str = "2020-06-02T00:00:00Z";
 
 fn binary() -> PathBuf {
-    let mut path = std::env::current_exe().expect("the test binary has a path");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join("openszigno")
+    PathBuf::from(env!("CARGO_BIN_EXE_openszigno"))
 }
 
 fn run(arguments: &[&str]) -> Output {

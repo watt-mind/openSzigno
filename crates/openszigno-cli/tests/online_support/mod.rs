@@ -394,12 +394,7 @@ pub fn good_ocsp(pki: &Pki) -> Vec<u8> {
 // ---------------------------------------------------------------------------
 
 pub fn binary() -> PathBuf {
-    let mut path = std::env::current_exe().expect("the test binary has a path");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join("openszigno")
+    PathBuf::from(env!("CARGO_BIN_EXE_openszigno"))
 }
 
 pub fn run(arguments: &[&str]) -> Output {
@@ -518,7 +513,7 @@ pub fn with_urls(
 ) -> (Pki, PathBuf, PathBuf, Fixture) {
     let (listener, address) = reserved();
     let url = |path: &str| format!("http://{address}{path}");
-    let pki = pki(crl_path.map(&url).as_deref(), ocsp_path.map(url).as_deref());
+    let pki = pki(crl_path.map(url).as_deref(), ocsp_path.map(url).as_deref());
     let routes = routes(&pki);
     let server = serve_on(listener, address, routes);
 

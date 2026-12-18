@@ -69,6 +69,13 @@ command, `create`, `sign` and `timestamp` included, verifies nothing.
   cannot hold; even `sign --csc` leaves that claim to the provider. Read
   `docs/remote-signing.md` in the openSzigno repository before telling a
   user their signature will be accepted anywhere.
+- **A company-court filing is built here and signed in e-Szignó.**
+  `create --cegeljaras 2026` writes the unsigned e-cégeljárás dossier (role
+  titles, one `text/xml` form, whitelisted media types); the lawyer then
+  signs it with her own qualified signature and a timestamp (XAdES-T) in
+  e-Szignó. `preflight --cegeljaras` checks the court's rules before and
+  after signing (exit 8 on a failed finding); it verifies nothing. Never
+  tell a user the court will accept it: see `docs/cegeljaras.md`.
 
 ## Check the tool, and install this skill
 
@@ -126,9 +133,12 @@ returns `data.documents[]` in source order with `index`, `title`,
 `mime_type` (`media_type`, `subtype`, `extension`), `source_size`,
 `object_ref`, `transforms` and `nested_dossier`: `index` and `object_ref`
 are the selectors below, and `nested_dossier: true` is a dossier embedded as
-a document. An unknown root namespace fails with `wrong_root`; if the user
-confirms it is an e-Szigno variant, add `--allow-namespace URI` (repeatable)
-to every command.
+a document. A document with `signature_comment` is attached to that
+signature rather than listed in `es:Documents`: a company-court receipt
+(`.et3`) has two, the `acknowledgement.xml` and the *Informatikai vizsgálat
+eredménye* PDF, and both extract. An unknown root namespace fails with
+`wrong_root`; if the user confirms it is an e-Szigno variant, add
+`--allow-namespace URI` (repeatable) to every command.
 
 ### 2. Extract
 
@@ -378,6 +388,10 @@ openszigno verify FILE --json --trust-store DIR [--trust-list TL --lotl LOTL \
 openszigno create --output OUT.es3 --title T --document PATH[::TITLE[::MIME]] \
   [--zip] [--embed DOSSIER.es3] [--encrypt-for CERT] [--legacy-key-transport] \
   [--created RFC3339] --json
+openszigno create --output OUT.es3 --cegeljaras 2026 --title "Bejegyzési kérelem" \
+  --form FORM.xml --document "DEED.pdf::A létesítő okirat" \
+  [--company-form 9] [--company-name NAME] [--ack-email ADDR] --json
+openszigno preflight OUT.es3 --cegeljaras [--before-signing] --json
 openszigno sign IN.es3 --output OUT.es3 --key K [--cert C] \
   [--passphrase-file P] [--chain CA] [--scope document|dossier] \
   [--document SELECTOR] [--tsa URL --tsa-cert CA] [--signing-time RFC3339] \

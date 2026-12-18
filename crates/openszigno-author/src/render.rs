@@ -7,6 +7,9 @@
 
 use openszigno_core::{ESZIGNO_NAMESPACE, MimeType, XMLDSIG_NAMESPACE};
 
+use crate::cegeljaras::{DOCUMENTS_ID, Profile, company_form_value};
+use crate::error::Error;
+
 /// The `E-category` a dossier this crate writes declares.
 pub const DOSSIER_CATEGORY: &str = "electronic dossier";
 /// The `E-category` every document in it declares.
@@ -127,13 +130,81 @@ fn document(out: &mut String, item: &RenderedDocument<'_>) {
     out.push_str("    </es:Document>\n");
 }
 
+/// What differs between the default profile and an e-cégeljárás one: the
+/// namespace, the fixed `Documents` identifier, the optional `AckEmail`, and
+/// the optional company-identity elements after `CreationDate`.
+pub struct Layout {
+    namespace: &'static str,
+    documents_id: &'static str,
+    root_attributes: String,
+    profile_extra: String,
+}
+
+impl Layout {
+    /// The layout for `profile`, or the default one for `None`. The profile
+    /// has already been checked; a company form outside the enumeration is
+    /// still refused here rather than written.
+    pub fn new(profile: Option<&Profile>) -> Result<Self, Error> {
+        let Some(profile) = profile else {
+            return Ok(Self {
+                namespace: ESZIGNO_NAMESPACE,
+                documents_id: "documents",
+                root_attributes: String::new(),
+                profile_extra: String::new(),
+            });
+        };
+        let mut profile_extra = String::new();
+        let mut element = |name: &str, value: &str| {
+            profile_extra.push_str(&format!(
+                "    <es:{name} Custom=\"true\">{}</es:{name}>\n",
+                text(value)
+            ));
+        };
+        if let Some(form) = company_form_value(profile)? {
+            element("Cégforma", form);
+        }
+        if let Some(number) = &profile.company.registration_number {
+            element("Cégjegyzékszám", number);
+        }
+        if let Some(name) = &profile.company.name {
+            element("Cégnév", name);
+        }
+        if let Some(seat) = &profile.company.seat {
+            element("Cégszékhely", seat);
+        }
+        Ok(Self {
+            namespace: profile.schema.namespace(),
+            documents_id: DOCUMENTS_ID,
+            root_attributes: profile
+                .ack_email
+                .as_deref()
+                .map(|email| format!(" AckEmail=\"{}\"", attribute(email)))
+                .unwrap_or_default(),
+            profile_extra,
+        })
+    }
+}
+
 /// Render the whole dossier.
-pub fn dossier(title: &str, created: &str, documents: &[RenderedDocument<'_>]) -> Vec<u8> {
+pub fn dossier(
+    layout: &Layout,
+    title: &str,
+    created: &str,
+    documents: &[RenderedDocument<'_>],
+) -> Vec<u8> {
+    let Layout {
+        namespace,
+        documents_id,
+        root_attributes,
+        profile_extra,
+    } = layout;
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     out.push_str(&format!(
-        "<es:Dossier xmlns:es=\"{ESZIGNO_NAMESPACE}\" xmlns:ds=\"{XMLDSIG_NAMESPACE}\">\n"
+        "<es:Dossier xmlns:es=\"{namespace}\" xmlns:ds=\"{XMLDSIG_NAMESPACE}\"{root_attributes}>\n"
     ));
-    out.push_str("  <es:DossierProfile Id=\"dossier\" OBJREF=\"documents\">\n");
+    out.push_str(&format!(
+        "  <es:DossierProfile Id=\"dossier\" OBJREF=\"{documents_id}\">\n"
+    ));
     out.push_str(&format!("    <es:Title>{}</es:Title>\n", text(title)));
     out.push_str(&format!(
         "    <es:E-category>{DOSSIER_CATEGORY}</es:E-category>\n"
@@ -142,8 +213,9 @@ pub fn dossier(title: &str, created: &str, documents: &[RenderedDocument<'_>]) -
         "    <es:CreationDate>{}</es:CreationDate>\n",
         text(created)
     ));
+    out.push_str(profile_extra);
     out.push_str("  </es:DossierProfile>\n");
-    out.push_str("  <es:Documents Id=\"documents\">\n");
+    out.push_str(&format!("  <es:Documents Id=\"{documents_id}\">\n"));
     for item in documents {
         document(&mut out, item);
     }

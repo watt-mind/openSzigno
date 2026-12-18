@@ -1,0 +1,28 @@
+Verification verdict: invalid
+Validation time: <MASKED-TIME>
+Signatures: 1
+  signature_count_within_limits: passed
+  revocation_policy: info
+  documents_all_covered: info
+document 0: covered_unverified by signature 0 direct
+document 1: covered_unverified by signature 0 direct
+[0] document signature: invalid
+  validation time: <MASKED-TIME> (source: current_time)
+  sig_structure: passed
+  sig_placement: passed
+  c14n_method_allowed: passed
+  signature_algorithm_allowed: passed
+  digest_algorithm_allowed: passed
+  transforms_allowed: passed
+  references_same_document: passed
+  references_resolve: passed
+  reference_scope_complete: passed
+  reference_digest_mismatch: failed
+  signedinfo_canonicalization: passed
+  signing_certificate_missing: failed
+  xades_absent: skipped
+  xades_signing_certificate_absent: unknown
+  signing_time_present: info
+  signature_timestamp_absent: unknown
+  revocation_status_unknown: unknown
+Revocation policy: offline. A verdict of `valid` means every check passed at the stated validation time; it is not a legal opinion.

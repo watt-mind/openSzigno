@@ -6,6 +6,7 @@ pub(crate) mod csc;
 pub(crate) mod extract;
 pub(crate) mod inspect;
 pub(crate) mod list;
+pub(crate) mod preflight;
 pub(crate) mod sign;
 pub(crate) mod skill;
 pub(crate) mod timestamp;

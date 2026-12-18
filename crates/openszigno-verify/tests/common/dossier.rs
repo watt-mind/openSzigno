@@ -171,6 +171,10 @@ pub struct SigSpec {
     /// default (`2020-01-01T00:00:00Z`); `Some` lets a test claim an
     /// arbitrary, possibly calendar-impossible or malformed, string.
     pub signing_time: Option<String>,
+    /// Raw XML placed inside `es:SignatureProfile` after `es:Generator`: an
+    /// `es:Comment` carrying a document of its own, in practice, which is
+    /// where company-court receipts put their human-readable result.
+    pub signature_profile_comment: Option<String>,
 }
 
 /// One `xades:CounterSignature` element and the signatures inside it.
@@ -670,5 +674,25 @@ pub fn tamper(text: &str, needle: &str) -> String {
         "{}{replacement}{}",
         &text[..position],
         &text[position + 1..]
+    )
+}
+
+/// An `es:Comment` holding one base64 document, the shape a company-court
+/// receipt attaches to its frame signature. The identifiers carry `tag` so
+/// two comments in one dossier never share an ID.
+pub fn signature_comment(tag: &str, payload: &[u8]) -> String {
+    format!(
+        "<es:Comment Type=\"comment\"><es:Document>\
+<es:DocumentProfile Id=\"comment-prof-{tag}\" OBJREF=\"comment-obj-{tag}\">\
+<es:Title>comment-{tag}.txt</es:Title>\
+<es:CreationDate>2020-01-01T00:00:00Z</es:CreationDate>\
+<es:Format><es:MIME-Type type=\"text\" subtype=\"plain\" extension=\"txt\"/></es:Format>\
+<es:SourceSize sizeValue=\"{}\" sizeUnit=\"B\"/>\
+<es:BaseTransform><es:Transform Algorithm=\"base64\"/></es:BaseTransform>\
+</es:DocumentProfile>\
+<ds:Object Id=\"comment-obj-{tag}\">{}</ds:Object>\
+</es:Document></es:Comment>",
+        payload.len(),
+        BASE64.encode(payload)
     )
 }

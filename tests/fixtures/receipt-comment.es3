@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<es:Dossier xmlns:es="https://www.microsec.hu/ds/e-szigno30#" xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+  <es:DossierProfile Id="DossierProfile1" OBJREF="Object0">
+    <es:Title>Unsigned synthetic receipt fixture</es:Title>
+    <es:E-category>electronic acknowledgement</es:E-category>
+    <es:CreationDate>2026-01-01T00:00:00Z</es:CreationDate>
+  </es:DossierProfile>
+  <es:Documents Id="Object0">
+    <es:Document>
+      <es:DocumentProfile Id="DocumentProfile1" OBJREF="DocumentObject1">
+        <es:Title>acknowledgement.xml</es:Title>
+        <es:CreationDate>2026-01-01T00:00:00Z</es:CreationDate>
+        <es:Format><es:MIME-Type type="text" subtype="xml" extension="xml"/></es:Format>
+        <es:SourceSize sizeValue="475" sizeUnit="B"/>
+        <es:BaseTransform><es:Transform Algorithm="zip"/><es:Transform Algorithm="base64"/></es:BaseTransform>
+      </es:DocumentProfile>
+      <ds:Object Id="DocumentObject1">UEsDBBQAAAAIAAAAIVz/EIY9LAEAANsBAAATAAAAYWNrbm93bGVkZ2VtZW50LnhtbHWRX0/CMBTF3/kUS3kk7Hbjj7hsIwiiEjFBQBLelu6mq2ztsnZO/fRukwck8eY+3DTnd3pu608/s9T6wEILJQPi2JRYKJmKheQB2e+W/QmZhh0ftTdjJ6mqFGOOVg1J7aEOSGJMrj2AqqrsTLBCaWR2UkKsAfv6W3CpBrRLzkR8Js5ANbBVwcGllAK9hVoTa8G7JGzumxcYmTrVIjIYutQd96lT945Sr+2jD9eqBtuqsmD4rFh7HIL+kiZBIxgUyFDkBhx6WU5rc0U1RkuR4kJw1Cb0Y+39jms0iYqtWcpVIUyS/bOOA3TYrFM/ZVcnkTsaE7hweYvSEsPhzeJ+k79PHu+2UQ92T9mhN1rNsdzg6ykbvazz1eH4MEi25XIf+HAFt6kvI8LfLwo7P1BLAQIUAxQAAAAIAAAAIVz/EIY9LAEAANsBAAATAAAAAAAAAAAAAACkAQAAAABhY2tub3dsZWRnZW1lbnQueG1sUEsFBgAAAAABAAEAQQAAAF0BAAAAAA==</ds:Object>
+      <ds:Signature Id="Signature1">
+        <ds:SignedInfo>
+          <ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>
+          <ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>
+          <ds:Reference URI="#DocumentObject1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#base64"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</ds:DigestValue></ds:Reference>
+          <ds:Reference URI="#SignatureProfile1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</ds:DigestValue></ds:Reference>
+          <ds:Reference URI="#DocumentProfile1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</ds:DigestValue></ds:Reference>
+        </ds:SignedInfo>
+        <ds:SignatureValue>AAAA</ds:SignatureValue>
+        <ds:Object Id="SignatureObject1">
+          <es:SignatureProfile Id="SignatureProfile1" OBJREF="DocumentObject1">
+            <es:SignerName>Synthetic Receipt Issuer</es:SignerName>
+            <es:Type>signature</es:Type>
+            <es:Comment Type="comment">
+              <es:Document>
+                <es:DocumentProfile Id="CommentProfile1" OBJREF="CommentObject1">
+                  <es:Title>Synthetic check result</es:Title>
+                  <es:CreationDate>2026-01-01T00:00:00Z</es:CreationDate>
+                  <es:Format><es:MIME-Type type="text" subtype="plain" extension="txt" charSet="UTF-8"/></es:Format>
+                  <es:SourceSize sizeValue="53" sizeUnit="B"/>
+                  <es:BaseTransform><es:Transform Algorithm="zip"/><es:Transform Algorithm="base64"/></es:BaseTransform>
+                </es:DocumentProfile>
+                <ds:Object Id="CommentObject1">UEsDBBQAAAAIAAAAIVzJokriNAAAADUAAAAKAAAAcmVzdWx0LnR4dAuuzCvJSC3JTFYoSk1OzSwoAdLFpTklegp++SUKiUBeYo5Ccn5pUYlCSn5yaW5qXokeFwBQSwECFAMUAAAACAAAACFcyaJK4jQAAAA1AAAACgAAAAAAAAAAAAAApAEAAAAAcmVzdWx0LnR4dFBLBQYAAAAAAQABADgAAABcAAAAAAA=</ds:Object>
+              </es:Document>
+            </es:Comment>
+          </es:SignatureProfile>
+        </ds:Object>
+      </ds:Signature>
+    </es:Document>
+  </es:Documents>
+</es:Dossier>

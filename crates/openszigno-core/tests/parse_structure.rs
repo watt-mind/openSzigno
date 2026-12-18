@@ -481,3 +481,68 @@ fn the_parsers_own_node_limit_is_a_backstop_for_non_element_nodes() {
     };
     assert_eq!(error_code_with(&xml, &limits), ErrorCode::UnsafeXml);
 }
+
+/// A document in the `es:Comment` of a signature's `es:SignatureProfile` is
+/// modelled after the `es:Documents` members and marked with its signature.
+#[test]
+fn a_signature_comment_document_is_appended_and_marked() {
+    let receipt = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/receipt-comment.es3"),
+    )
+    .expect("the fixture is readable");
+    let dossier = parse(&receipt, &Limits::default()).expect("the receipt parses");
+    assert_eq!(dossier.documents.len(), 2);
+    assert!(dossier.documents[0].signature_comment.is_none());
+    let attached = &dossier.documents[1];
+    assert_eq!(attached.index, 1);
+    assert_eq!(attached.object_ref, "CommentObject1");
+    let comment = attached.signature_comment.as_ref().expect("marked");
+    assert_eq!(comment.signature_index, 0);
+    assert_eq!(comment.signature_id.as_deref(), Some("Signature1"));
+    assert!(dossier.warnings.is_empty(), "{:?}", dossier.warnings);
+}
+
+/// The attached documents count against the same document limit.
+#[test]
+fn signature_comment_documents_count_against_the_document_limit() {
+    let receipt = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/receipt-comment.es3"),
+    )
+    .expect("the fixture is readable");
+    let limits = Limits {
+        max_documents: 1,
+        ..Limits::default()
+    };
+    assert_eq!(
+        error_code_with(std::str::from_utf8(&receipt).unwrap(), &limits),
+        ErrorCode::TooManyDocuments
+    );
+}
+
+/// A comment `Document` without a profile is reported and skipped, exactly
+/// like one in `es:Documents`.
+#[test]
+fn a_profile_less_comment_document_is_skipped_with_a_warning() {
+    let receipt = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/receipt-comment.es3"),
+    )
+    .expect("the fixture is readable");
+    let start = receipt
+        .find("<es:DocumentProfile Id=\"CommentProfile1\"")
+        .unwrap();
+    let end = receipt[start..].find("</es:DocumentProfile>").unwrap()
+        + start
+        + "</es:DocumentProfile>".len();
+    let without = format!("{}{}", &receipt[..start], &receipt[end..]);
+    let dossier = parse(without.as_bytes(), &Limits::default()).expect("still parses");
+    assert_eq!(dossier.documents.len(), 1);
+    assert!(
+        dossier
+            .warnings
+            .iter()
+            .any(|warning| warning.code == StructuralWarningCode::DocumentWithoutProfile)
+    );
+}

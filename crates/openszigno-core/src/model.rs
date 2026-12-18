@@ -155,8 +155,27 @@ pub struct Document {
     pub transforms: Vec<String>,
     /// The declared type marks this document as an embedded dossier.
     pub nested_dossier: bool,
+    /// Set when the document is not a member of `es:Documents` but was
+    /// attached to a signature, inside the `es:Comment` of its
+    /// `es:SignatureProfile`. Left out of the JSON for ordinary documents.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature_comment: Option<SignatureComment>,
     #[serde(skip)]
     pub(crate) payload: String,
+}
+
+/// The signature a comment document is attached to.
+///
+/// Where the document sits, as the XML says; nothing about the signature is
+/// verified here.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct SignatureComment {
+    /// The position of the owning `ds:Signature` among every signature of
+    /// the dossier, in document order: the index the signature inventory and
+    /// `verify` use.
+    pub signature_index: usize,
+    /// The owning signature's `Id`, when it has one.
+    pub signature_id: Option<String>,
 }
 
 /// The largest number of `ds:Signature` elements the inventory describes.

@@ -56,6 +56,7 @@ pub fn document_signature(certificates: Vec<Vec<u8>>) -> SigSpec {
         signature_profile_type: "signature".to_owned(),
         countersignatures: Vec::new(),
         signing_time: None,
+        signature_profile_comment: None,
     }
 }
 
@@ -97,6 +98,7 @@ pub fn dossier_signature(certificates: Vec<Vec<u8>>) -> SigSpec {
         signature_profile_type: "signature".to_owned(),
         countersignatures: Vec::new(),
         signing_time: None,
+        signature_profile_comment: None,
     }
 }
 
@@ -382,9 +384,12 @@ pub(super) fn render_signature(spec: &SigSpec, namespace: &str) -> String {
 <es:SignatureProfile xmlns:es=\"{namespace}\" Id=\"sigprof-{tag}\">\
 <es:SignerName>Synthetic Signer</es:SignerName>\
 <es:Type>{}</es:Type>\
-<es:Generator>openSzigno test helper</es:Generator>\
+<es:Generator>openSzigno test helper</es:Generator>{}\
 </es:SignatureProfile></ds:Object>",
-            spec.signature_profile_type
+            spec.signature_profile_type,
+            spec.signature_profile_comment
+                .as_deref()
+                .unwrap_or_default()
         )
     } else {
         String::new()

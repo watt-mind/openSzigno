@@ -21,7 +21,7 @@ pub use model::{
     Document, Dossier, Limits, MAX_INVENTORIED_CLAIMED_ROLE_CHARS, MAX_INVENTORIED_CLAIMED_ROLES,
     MAX_INVENTORIED_DIGEST_METHODS, MAX_INVENTORIED_REFERENCE_URIS, MAX_INVENTORIED_SIGNATURES,
     MAX_INVENTORIED_TIMESTAMPS, MAX_INVENTORIED_XADES_PROPERTIES, MimeType, ParseOptions,
-    SignatureEvidence, SignaturePlacement, SignatureSummary, StructuralWarning,
+    SignatureComment, SignatureEvidence, SignaturePlacement, SignatureSummary, StructuralWarning,
     StructuralWarningCode, TimestampPlacement, TimestampSummary,
 };
 pub use sniff::{DetectedType, sniff};
@@ -49,8 +49,9 @@ pub const XADES_NAMESPACES: &[&str] = &[
 ///
 /// The specification allows a dossier profile to use its own namespace as long
 /// as it stays compliant with the default schema. These are the default
-/// Microsec namespace and the four Hungarian company-court (e-cégeljárás)
-/// generations seen in practice. Anything else is a `wrong_root` error unless
+/// Microsec namespace and the six Hungarian company-court (e-cégeljárás)
+/// generations: the four seen in practice and the two the court currently
+/// publishes (2023 and 2026), which `openszigno create --cegeljaras` writes. Anything else is a `wrong_root` error unless
 /// the caller adds it to [`ParseOptions::allowed_namespaces`].
 pub const KNOWN_COMPATIBLE_NAMESPACES: &[&str] = &[
     ESZIGNO_NAMESPACE,
@@ -58,6 +59,8 @@ pub const KNOWN_COMPATIBLE_NAMESPACES: &[&str] = &[
     "http://www.e-cegjegyzek.hu/2009/e-cegeljaras#",
     "http://www.e-cegjegyzek.hu/2012/e-cegeljaras#",
     "http://www.e-cegjegyzek.hu/2014/e-cegeljaras#",
+    "http://www.e-cegjegyzek.hu/2023/e-cegeljaras#",
+    "http://www.e-cegjegyzek.hu/2026/e-cegeljaras#",
 ];
 
 /// Parse a bounded e-dossier from memory, accepting the known-compatible

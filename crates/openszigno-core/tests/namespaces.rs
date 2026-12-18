@@ -17,10 +17,10 @@ fn parsed(xml: &str) -> openszigno_core::Dossier {
 }
 
 #[test]
-fn the_known_namespaces_are_the_default_one_and_four_company_court_generations() {
-    assert_eq!(KNOWN_COMPATIBLE_NAMESPACES.len(), 5);
+fn the_known_namespaces_are_the_default_one_and_six_company_court_generations() {
+    assert_eq!(KNOWN_COMPATIBLE_NAMESPACES.len(), 7);
     assert_eq!(KNOWN_COMPATIBLE_NAMESPACES[0], ESZIGNO_NAMESPACE);
-    for year in ["2007", "2009", "2012", "2014"] {
+    for year in ["2007", "2009", "2012", "2014", "2023", "2026"] {
         let expected = format!("http://www.e-cegjegyzek.hu/{year}/e-cegeljaras#");
         assert!(
             KNOWN_COMPATIBLE_NAMESPACES.contains(&expected.as_str()),

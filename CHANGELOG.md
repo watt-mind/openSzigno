@@ -10,6 +10,117 @@ While the project is pre-1.0, the JSON envelope is versioned separately by its
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-18
+
+### Added
+
+- Documents attached to a signature, in the `es:Comment` of its
+  `es:SignatureProfile`, are now modelled. A company-court receipt (`.et3`)
+  keeps its *Informatikai vizsgálat eredménye* PDF there, so `inspect` and
+  `list` now show two documents, `extract` writes the PDF beside
+  `acknowledgement.xml`, and `verify` reports the PDF's coverage through the
+  signature it is attached to. Such a document carries `signature_comment`
+  (`signature_index`, `signature_id`) in the JSON; ordinary documents do not.
+  `extract --stdout` on a receipt now needs `--document`.
+
+- `create --cegeljaras 2023|2026` writes a Hungarian company-registration
+  e-dossier (e-akta) against the court's `e-cegeljaras2023.xsd` or
+  `e-cegeljaras2026.xsd`: the court's namespace, `Documents Id="Object0"`, a
+  title that is one of the six procedure kinds, document titles that are
+  attachment roles from the schema (194 patterns, reproduced as
+  interoperability data), a declared extension taken from each input file,
+  and only the media types the technical conditions accept. `--form` adds
+  the one application form, titled `A kérelem formanyomtatványa` and
+  declared `text/xml`; `--company-form`, `--company-registration-number`,
+  `--company-name`, `--company-seat` and `--ack-email` fill the optional
+  profile fields. The dossier is unsigned and the run warns
+  `cegeljaras_signature_required`; `docs/cegeljaras.md` describes signing
+  it in e-Szignó. New codes `invalid_cegeljaras_profile` and
+  `invalid_cegeljaras_document`. Default `create` output is unchanged.
+- `preflight FILE --cegeljaras [--before-signing]` checks a dossier against
+  the company court's technical conditions: the 2023/2026 schema namespace,
+  procedure title and `Documents Id`, attachment roles, at most one
+  `text/xml` application form, the media-type whitelist, declared
+  extensions, a dossier signature or one on every document at XAdES-T or
+  higher (classified from its elements, never verified; a dossier signature
+  counts only if it references `#Object0`), that every document decodes to
+  its declared size, and as warnings the 100 MB e-mail limit, the 25 MB
+  per-document recommendation and heuristic 300 dpi black-and-white scan
+  checks for PDFs. A scan whose resolution or colour cannot be determined is
+  never `passed`: it is listed as `undetermined`, and the rule is
+  `not_performed` when nothing could be determined. A failed finding exits
+  with the new status 8.
+- `openszigno-core`: the 2023 and 2026 e-cégeljárás namespaces are
+  known-compatible, so `inspect`, `list`, `extract`, `sign` and `verify`
+  read those dossiers without `--allow-namespace`.
+- `openszigno-author`: `build_cegeljaras` and the `cegeljaras` module;
+  `mime_for` takes a fallback extension; `asice` and `asics` map to the ASiC
+  media types.
+
+### Changed
+
+- `AGENTS.md` now agrees with the implemented command set. Its scope
+  sentence, its verification boundary and its CLI ownership map name
+  `timestamp` and `csc login`, the author crate row names the timestamp and
+  CSC protocol modules, and the hard-coded count of commands that verify
+  nothing is replaced by a pointer to the maintained command contract in
+  `docs/architecture.md`. Documentation only; no behaviour change.
+
+- The public documentation no longer publishes maintainer-internal issue
+  tracking. `AGENTS.md` points at a private tracker that lives in the
+  maintainer environment instead of naming a tracker, a team, a project, a
+  maintainer-local protocol path or a ticket identifier format; `CLAUDE.md`
+  and `GEMINI.md` are thin pointers to `AGENTS.md`; and `CONTRIBUTING.md`
+  states that an external contribution needs no ticket reference, since a
+  maintainer links the pull request from the tracker and applies the
+  `no-ticket` label the hygiene check honours. Public intake through GitHub
+  Issues, including the synthetic-reproducer rule, is unchanged.
+  Documentation only; no behaviour change.
+
+### Fixed
+
+- The Security workflow's concurrency group keyed pushes on `github.ref`, so
+  two pushes to the same branch (for example two merges into `develop`)
+  shared a group and the earlier run was cancelled, erasing its result for
+  the commit it belonged to. The group now keys pushes on `github.sha`, like
+  `ci.yml`, and only cancels in-progress runs for pull requests, where an
+  earlier revision's result is superseded on purpose.
+- `lefthook.yml` ran `scripts/commit-msg.sh` with no message-file argument,
+  so the script fell back to `.git/COMMIT_EDITMSG` and exited 0 when that
+  file was absent, which is always true in a linked worktree, where `.git`
+  is a file, not a directory. The local commit-msg hook silently skipped the
+  Conventional Commits check there. `lefthook.yml` now passes lefthook's
+  `{1}` placeholder, the message file git provides, explicitly and quoted.
+- The nightly mutation-testing workflow no longer fails a run that finished
+  with a passing score. `cargo mutants` exits 3 when any test timed out, and
+  the workflow treated every status but 0 and 2 as a tool error, so the
+  `openszigno-core` job failed on its 11 timeouts even though its 92.12%
+  caught rate cleared the 91.12% floor. Statuses 0, 2 and 3 now all count as
+  "the run completed", leaving the score to `scripts/mutants_gate.py`, which
+  excludes timeouts from both sides of `caught / (caught + missed)` the way
+  the recorded floors were seeded; 1, 4 and every other status still fail the
+  job, 4 being a failing baseline rather than an unviable mutant. The
+  `openszigno-verify` job, which was being killed mid-run by its 90-minute
+  timeout, now has four hours for its 1,756 mutants, and the tracking issue
+  the workflow files says in its title and body whether the run found
+  survivors below the floor or failed to complete at all. That issue also
+  carries a body again: it was posting the literal text `@issue-body.md`,
+  because `gh api -f` does not read a value from a file, which also stopped
+  it recognising and updating its own earlier issue.
+- Nightly fuzzing builds again, and a broken build is no longer filed as a
+  crash. Every target had failed since the workflow was added, all twelve with
+  the same error: cargo-fuzz defaults `--target` to the triple its own binary
+  was built for, and CI installs the prebuilt `x86_64-unknown-linux-musl`
+  cargo-fuzz, so every build asked for a statically linked target that
+  AddressSanitizer refuses and whose standard library the runner does not
+  have. The workflow now names `x86_64-unknown-linux-gnu` explicitly and adds
+  the `rust-src` component the `-Z build-std` modes need. It also builds each
+  target in its own step before running it, and reports the two outcomes
+  apart: `Fuzzing: crashes` only when a target wrote a crashing input, and
+  `Fuzzing: build failed` for anything else. The tracking issue also carries
+  its body again rather than the literal text `@issue-body.md`, which had
+  defeated the marker lookup and opened a fresh issue every night.
+
 ## [0.9.0] - 2026-09-09
 
 ### Added
@@ -2174,7 +2285,8 @@ This release performs no cryptographic verification of any kind.
 
 [0.1.0]: https://github.com/watt-mind/openSzigno/releases/tag/v0.1.0
 [0.2.0]: https://github.com/watt-mind/openSzigno/compare/v0.1.0...v0.2.0
-[Unreleased]: https://github.com/watt-mind/openSzigno/compare/v0.9.0...develop
+[Unreleased]: https://github.com/watt-mind/openSzigno/compare/v0.10.0...develop
+[0.10.0]: https://github.com/watt-mind/openSzigno/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/watt-mind/openSzigno/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/watt-mind/openSzigno/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/watt-mind/openSzigno/compare/v0.6.0...v0.7.0

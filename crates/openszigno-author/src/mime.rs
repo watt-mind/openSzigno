@@ -23,6 +23,8 @@ pub const NESTED_DOSSIER_EXTENSION: &str = "dosszie";
 
 /// Extension to media type. Lowercase keys; the lookup lowercases too.
 const TABLE: &[(&str, &str, &str)] = &[
+    ("asice", "application", "vnd.etsi.asic-e+zip"),
+    ("asics", "application", "vnd.etsi.asic-s+zip"),
     ("csv", "text", "csv"),
     ("doc", "application", "msword"),
     (
@@ -107,8 +109,19 @@ fn lookup(extension: &str) -> Option<(&'static str, &'static str)> {
 /// `declared` is the caller's `type/subtype`, when they gave one. Without it
 /// the title's extension must be in the table; a document whose type cannot
 /// be determined is refused, never guessed.
-pub fn mime_for(title: &str, declared: Option<&str>) -> Result<MimeType, Error> {
-    let extension = declarable_extension(title).map(str::to_owned);
+///
+/// `fallback` is the extension to use when the title has none; it is held to
+/// the same rule as one the title carries, and ignored when it fails it.
+pub fn mime_for(
+    title: &str,
+    declared: Option<&str>,
+    fallback: Option<&str>,
+) -> Result<MimeType, Error> {
+    let extension = declarable_extension(title)
+        .or_else(|| {
+            fallback.filter(|extension| declarable_extension(&format!("x.{extension}")).is_some())
+        })
+        .map(str::to_owned);
     let (media_type, subtype) = match declared {
         Some(essence) => split_essence(essence)?,
         None => {
@@ -150,23 +163,25 @@ mod tests {
 
     #[test]
     fn a_known_extension_derives_the_type_and_is_declared() {
-        let mime = mime_for("hello.txt", None).expect("txt is known");
+        let mime = mime_for("hello.txt", None, None).expect("txt is known");
         assert_eq!(mime.essence(), "text/plain");
         assert_eq!(mime.extension.as_deref(), Some("txt"));
         assert_eq!(mime.charset, None);
         assert_eq!(
-            mime_for("scan.JPG", None).expect("jpg is known").essence(),
+            mime_for("scan.JPG", None, None)
+                .expect("jpg is known")
+                .essence(),
             "image/jpeg"
         );
     }
 
     #[test]
     fn an_unknown_extension_is_refused_unless_a_type_is_given() {
-        let error = mime_for("payload.bin", None).expect_err("bin is not in the table");
+        let error = mime_for("payload.bin", None, None).expect_err("bin is not in the table");
         assert_eq!(error.code(), ErrorCode::UnknownMimeType);
-        let error = mime_for("payload", None).expect_err("no extension at all");
+        let error = mime_for("payload", None, None).expect_err("no extension at all");
         assert_eq!(error.code(), ErrorCode::UnknownMimeType);
-        let mime = mime_for("payload.bin", Some("application/octet-stream"))
+        let mime = mime_for("payload.bin", Some("application/octet-stream"), None)
             .expect("an explicit type is enough");
         assert_eq!(mime.essence(), "application/octet-stream");
         assert_eq!(mime.extension.as_deref(), Some("bin"));
@@ -182,16 +197,16 @@ mod tests {
             "te xt/plain",
             "",
         ] {
-            let error =
-                mime_for("payload.bin", Some(essence)).expect_err("{essence} must be refused");
+            let error = mime_for("payload.bin", Some(essence), None)
+                .expect_err("{essence} must be refused");
             assert_eq!(error.code(), ErrorCode::InvalidMimeType, "{essence}");
         }
     }
 
     #[test]
     fn an_undeclarable_extension_is_left_out_of_the_profile() {
-        let mime =
-            mime_for("archive.t-x", Some("application/octet-stream")).expect("the type is given");
+        let mime = mime_for("archive.t-x", Some("application/octet-stream"), None)
+            .expect("the type is given");
         assert_eq!(mime.extension, None);
     }
 }

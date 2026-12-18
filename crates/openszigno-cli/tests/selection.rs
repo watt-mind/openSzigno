@@ -511,3 +511,56 @@ fn a_stdin_stream_that_is_not_a_dossier_is_a_structural_failure() {
     assert_eq!(response["input"]["format"], Value::Null);
     assert_eq!(response["input"]["bytes"], 14);
 }
+
+const RECEIPT_RESULT: &[u8] = b"Synthetic receipt result. Not a real court document.\n";
+
+/// A company-court receipt keeps its readable result in the `es:Comment` of
+/// the signature, outside `es:Documents`. `list` names it with the signature
+/// it is attached to, and a plain `extract` writes it beside the
+/// acknowledgement.
+#[test]
+fn a_document_attached_to_a_signature_is_listed_and_extracted() {
+    let receipt = fixture("receipt-comment.es3");
+    let response = parse_json(&run(&["list", receipt.to_str().unwrap(), "--json"]));
+    let documents = response["data"]["documents"].as_array().unwrap();
+    assert_eq!(documents.len(), 2);
+    assert!(documents[0].get("signature_comment").is_none());
+    assert_eq!(documents[1]["index"], 1);
+    assert_eq!(documents[1]["object_ref"], "CommentObject1");
+    assert_eq!(documents[1]["signature_comment"]["signature_index"], 0);
+    assert_eq!(
+        documents[1]["signature_comment"]["signature_id"],
+        "Signature1"
+    );
+
+    let directory = scratch();
+    let output_dir = directory.path().join("receipt");
+    let output = run(&[
+        "extract",
+        receipt.to_str().unwrap(),
+        "--output",
+        output_dir.to_str().unwrap(),
+        "--json",
+    ]);
+    assert!(output.status.success());
+    assert_eq!(parse_json(&output)["data"]["extracted_count"], 2);
+    assert!(output_dir.join("acknowledgement.xml").exists());
+    assert_eq!(
+        std::fs::read(output_dir.join("Synthetic check result.txt")).unwrap(),
+        RECEIPT_RESULT
+    );
+
+    // Two documents are in scope, so `--stdout` needs a selector, and the
+    // attachment can be selected by its index.
+    let refused = run(&["extract", receipt.to_str().unwrap(), "--stdout"]);
+    assert!(!refused.status.success());
+    let selected = run(&[
+        "extract",
+        receipt.to_str().unwrap(),
+        "--document",
+        "#1",
+        "--stdout",
+    ]);
+    assert!(selected.status.success());
+    assert_eq!(selected.stdout, RECEIPT_RESULT);
+}

@@ -29,6 +29,7 @@
 //!   and extract.
 
 mod archive;
+pub mod cegeljaras;
 mod encrypt;
 mod error;
 mod mime;
@@ -238,7 +239,39 @@ fn encode(
 /// Every check happens before anything is rendered, so a refusal produces no
 /// partial output. The returned bytes parse under the same limits.
 pub fn build(spec: &DossierSpec, limits: &Limits) -> Result<BuiltDossier, Error> {
+    build_profiled(spec, None, limits)
+}
+
+/// Build an e-cégeljárás dossier from `spec`, within `limits`.
+///
+/// On top of everything [`build`] checks, the dossier is written in the
+/// namespace of `profile.schema` with `Documents/@Id` fixed to
+/// [`cegeljaras::DOCUMENTS_ID`], and the e-cégeljárás rules apply: the title
+/// is a procedure kind, every document title is an attachment role, the
+/// application form is unique and `text/xml`, and every other document has a
+/// media type the technical conditions accept.
+///
+/// `extensions` gives, per document, the extension to declare when its title
+/// carries none, which is the normal case here: a role title is not a
+/// filename. The schema requires one, so a document with neither is refused.
+pub fn build_cegeljaras(
+    spec: &DossierSpec,
+    profile: &cegeljaras::Profile,
+    extensions: &[Option<String>],
+    limits: &Limits,
+) -> Result<BuiltDossier, Error> {
+    build_profiled(spec, Some((profile, extensions)), limits)
+}
+
+fn build_profiled(
+    spec: &DossierSpec,
+    cegeljaras: Option<(&cegeljaras::Profile, &[Option<String>])>,
+    limits: &Limits,
+) -> Result<BuiltDossier, Error> {
     check_dossier_title(&spec.title)?;
+    if let Some((profile, _)) = cegeljaras {
+        cegeljaras::check_profile(&canonical(spec.title.trim()), profile)?;
+    }
     if spec.documents.is_empty() {
         return Err(Error::new(
             ErrorCode::NoDocuments,
@@ -262,7 +295,10 @@ pub fn build(spec: &DossierSpec, limits: &Limits) -> Result<BuiltDossier, Error>
         // writes a filename in, so the title in the dossier and the name the
         // payload comes back out under are the same string.
         let title = canonical(title);
-        let mime_type = mime::mime_for(&title, document.media_type.as_deref())?;
+        let fallback = cegeljaras
+            .and_then(|(_, extensions)| extensions.get(index))
+            .and_then(Option::as_deref);
+        let mime_type = mime::mime_for(&title, document.media_type.as_deref(), fallback)?;
         total = total.saturating_add(document.bytes.len() as u64);
         if total > limits.max_total_decoded_bytes {
             return Err(Error::new(
@@ -288,6 +324,19 @@ pub fn build(spec: &DossierSpec, limits: &Limits) -> Result<BuiltDossier, Error>
         });
     }
 
+    if let Some((profile, _)) = cegeljaras {
+        let facts: Vec<cegeljaras::DocumentFacts<'_>> = documents
+            .iter()
+            .map(|document| cegeljaras::DocumentFacts {
+                index: document.index,
+                title: &document.title,
+                essence: document.mime_type.essence(),
+                has_extension: document.mime_type.extension.is_some(),
+            })
+            .collect();
+        cegeljaras::check_documents(profile.schema, &facts)?;
+    }
+
     let profile_ids: Vec<String> = (0..documents.len())
         .map(|index| format!("profile{index}"))
         .collect();
@@ -306,7 +355,12 @@ pub fn build(spec: &DossierSpec, limits: &Limits) -> Result<BuiltDossier, Error>
         })
         .collect();
     Ok(BuiltDossier {
-        bytes: render::dossier(&canonical(spec.title.trim()), &spec.created, &rendered),
+        bytes: render::dossier(
+            &render::Layout::new(cegeljaras.map(|(profile, _)| profile))?,
+            &canonical(spec.title.trim()),
+            &spec.created,
+            &rendered,
+        ),
         documents,
     })
 }
