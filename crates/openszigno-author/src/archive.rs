@@ -96,7 +96,7 @@ mod tests {
         let mut reader = ZipArchive::new(Cursor::new(archive.as_slice())).expect("reads back");
         assert_eq!(reader.len(), 1);
         let member = reader.by_index(0).expect("one member");
-        assert_eq!(member.name(), "note.txt");
+        assert_eq!(member.name().expect("a UTF-8 member name"), "note.txt");
         assert!(!member.is_dir());
     }
 
