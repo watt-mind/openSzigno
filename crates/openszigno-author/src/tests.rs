@@ -231,7 +231,8 @@ fn zip_member_name(dossier: &BuiltDossier) -> String {
         .by_index(0)
         .expect("the archive holds one member")
         .name()
-        .to_owned()
+        .expect("a UTF-8 member name")
+        .into_owned()
 }
 
 #[test]
