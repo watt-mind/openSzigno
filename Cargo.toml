@@ -54,7 +54,7 @@ roxmltree = "0.21.1"
 # private operation this version offers. `decrypt/keytrans.rs` needs the raw
 # plaintext block so it can unpad PKCS#1 v1.5 in constant time and reject
 # implicitly instead of returning a distinguishable error.
-rsa = { version = "0.9.8", features = ["hazmat"] }
+rsa = { version = "0.10.0", features = ["hazmat"] }
 rustix = { version = "1.1", default-features = false, features = ["fs", "std"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
