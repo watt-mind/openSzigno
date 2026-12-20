@@ -32,7 +32,7 @@ jobs:
           # the action would otherwise read from the ref has to be given.
           toolchain: stable
           components: rustfmt, clippy
-      - uses: taiki-e/install-action@4076c08d76dba979c11a7285295b0716c1d67908 # v2.87.15
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           # A commit pin makes github.action_ref a SHA, so the tool the
           # action would otherwise read from the ref has to be given.
@@ -222,7 +222,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch @ 2026-09-03
         with:
           toolchain: stable
-      - uses: taiki-e/install-action@4076c08d76dba979c11a7285295b0716c1d67908 # v2.87.15
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           # A commit pin makes github.action_ref a SHA, so the tool the
           # action would otherwise read from the ref has to be given.
@@ -260,7 +260,7 @@ jobs:
         with:
           toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
           components: llvm-tools-preview
-      - uses: taiki-e/install-action@4076c08d76dba979c11a7285295b0716c1d67908 # v2.87.15
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           # A commit pin makes github.action_ref a SHA, so the tool the
           # action would otherwise read from the ref has to be given.
@@ -326,7 +326,7 @@ jobs:
         # 85% floor stays as a coarse last-resort backstop in case the
         # script itself has a bug that makes it pass when it should not.
         run: cargo llvm-cov report --fail-under-lines 85
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           retention-days: 1
@@ -350,7 +350,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch @ 2026-09-03
         with:
           toolchain: stable
-      - uses: taiki-e/install-action@4076c08d76dba979c11a7285295b0716c1d67908 # v2.87.15
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-deny@0.20.2
       - run: cargo deny --all-features check
