@@ -8,11 +8,28 @@ updates:
     groups:
       cargo-minor:
         update-types: [minor, patch]
+    ignore:
+      # Coupled RustCrypto 0.x breaking wave — must be upgraded together in one
+      # coordinated migration PR rather than individually (isolated bumps fail
+      # compilation, MSRV, and semver checks).
+      - dependency-name: der
+        versions: [">= 0.8.0"]
+      - dependency-name: pkcs8
+        versions: [">= 0.11.0"]
+      - dependency-name: hmac
+        versions: [">= 0.13.0"]
+      - dependency-name: p256
+        versions: [">= 0.14.0"]
+      - dependency-name: rsa
+        versions: [">= 0.10.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     target-branch: develop
+    groups:
+      github-actions:
+        patterns: ["*"]
     ignore:
       # The MSRV job pins dtolnay/rust-toolchain to Cargo.toml's
       # rust-version on purpose; bump it together with rust-version.
