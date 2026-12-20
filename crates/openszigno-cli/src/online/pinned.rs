@@ -181,6 +181,8 @@ mod tests {
         NextTimeout {
             after: Duration::NotHappening,
             reason: ureq::Timeout::Global,
+            per_read: None,
+            per_write: None,
         }
     }
 
