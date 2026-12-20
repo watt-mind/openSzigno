@@ -900,6 +900,7 @@ dependencies = [
  "der",
  "des",
  "encoding_rs",
+ "flate2",
  "hmac",
  "pem-rfc7468",
  "pkcs8",

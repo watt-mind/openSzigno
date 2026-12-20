@@ -26,6 +26,7 @@ der.workspace = true
 # Triple DES is reachable only through `DecryptOptions::allow_legacy_ciphers`.
 des.workspace = true
 encoding_rs.workspace = true
+flate2.workspace = true
 # Derives the synthetic content-encryption key that PKCS#1 v1.5 implicit
 # rejection substitutes for an unusable padding block.
 hmac.workspace = true

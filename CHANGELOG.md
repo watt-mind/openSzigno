@@ -10,6 +10,16 @@ While the project is pre-1.0, the JSON envelope is versioned separately by its
 
 ## [Unreleased]
 
+### Changed
+
+- The `zip` dependency moves from 8.6 to 9.0.5. zip 9 stops reading a
+  compressed-document member as soon as it expands past its declared
+  uncompressed size. A member with forged size fields that expands past the
+  expanded-size or compression-ratio limit is still reported as
+  `zip_size_limit` or `zip_ratio_limit`, measured on the real stream under the
+  same bound. A member that expands past its declared size while staying
+  within every limit is now rejected as `invalid_zip`; it used to decode.
+
 ## [0.10.0] - 2026-12-18
 
 ### Added
