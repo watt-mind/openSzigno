@@ -30,7 +30,7 @@ const-oid = "0.9.6"
 der = { version = "0.7.10", features = ["alloc", "derive", "oid"] }
 # Triple DES exists only so a legacy `des-ede3-cbc` payload can be decrypted
 # under `--allow-legacy-ciphers`; it is never accepted by default.
-des = "0.8.1"
+des = "0.9.0"
 encoding_rs = "0.8.40"
 # HMAC-SHA-256, used only to derive the deterministic synthetic
 # content-encryption key PKCS#1 v1.5 implicit rejection substitutes for an
