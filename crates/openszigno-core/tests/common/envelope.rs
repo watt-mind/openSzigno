@@ -25,7 +25,7 @@
 use std::sync::LazyLock;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+use cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
 use cms::cert::IssuerAndSerialNumber;
 use cms::content_info::{CmsVersion, ContentInfo};
 use cms::enveloped_data::{
@@ -410,16 +410,16 @@ fn encrypt_content(message: &Message<'_>) -> (AlgorithmIdentifierOwned, Vec<u8>)
     let ciphertext = match message.cipher {
         Cipher::Aes128Cbc => Aes128CbcEnc::new_from_slices(&key, &iv)
             .expect("the key and IV fit")
-            .encrypt_padded_vec_mut::<Pkcs7>(message.plaintext),
+            .encrypt_padded_vec::<Pkcs7>(message.plaintext),
         Cipher::Aes192Cbc => Aes192CbcEnc::new_from_slices(&key, &iv)
             .expect("the key and IV fit")
-            .encrypt_padded_vec_mut::<Pkcs7>(message.plaintext),
+            .encrypt_padded_vec::<Pkcs7>(message.plaintext),
         Cipher::Aes256Cbc | Cipher::Unsupported => Aes256CbcEnc::new_from_slices(&key, &iv)
             .expect("the key and IV fit")
-            .encrypt_padded_vec_mut::<Pkcs7>(message.plaintext),
+            .encrypt_padded_vec::<Pkcs7>(message.plaintext),
         Cipher::TripleDesCbc => TdesCbcEnc::new_from_slices(&key, &iv)
             .expect("the key and IV fit")
-            .encrypt_padded_vec_mut::<Pkcs7>(message.plaintext),
+            .encrypt_padded_vec::<Pkcs7>(message.plaintext),
     };
     let oid = match message.cipher {
         Cipher::Aes128Cbc => AES_128_CBC,

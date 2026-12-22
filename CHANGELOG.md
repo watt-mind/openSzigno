@@ -10,6 +10,13 @@ While the project is pre-1.0, the JSON envelope is versioned separately by its
 
 ## [Unreleased]
 
+### Changed
+
+- The symmetric RustCrypto crates move together to the `cipher` 0.5
+  generation: `des` 0.9.0, `aes` 0.9.4, `cbc` 0.2.1, `cipher` 0.5.3. CMS
+  content decryption and encryption keep the same algorithms, CBC mode and
+  PKCS#7 padding; only the trait names changed.
+
 ## [0.10.0] - 2026-12-18
 
 ### Added
