@@ -1,8 +1,9 @@
 use std::io::{Cursor, Read};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use flate2::read::DeflateDecoder;
 use serde::Serialize;
-use zip::ZipArchive;
+use zip::{CompressionMethod, ZipArchive};
 
 use crate::decrypt::{CmsOutcome, DecryptOptions, decrypt_cms};
 use crate::{Document, Error, ErrorCode, Limits};
@@ -199,6 +200,17 @@ fn decode_zip(archive_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>, Error> {
         ),
         _ => Error::new(ErrorCode::InvalidZip, "cannot read ZIP member"),
     })?;
+    // zip 9.1 creates the decompressor lazily, so `by_index` no longer
+    // rejects an unsupported method; the first read would fail instead.
+    if !matches!(
+        member.compression(),
+        CompressionMethod::Stored | CompressionMethod::Deflated
+    ) {
+        return Err(Error::new(
+            ErrorCode::UnsupportedZipMember,
+            "ZIP member uses encryption or an unsupported compression method",
+        ));
+    }
     let enclosed = member
         .enclosed_name()
         .ok_or_else(|| Error::new(ErrorCode::UnsafeZipMember, "ZIP member has an unsafe path"))?;
@@ -239,10 +251,23 @@ fn decode_zip(archive_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>, Error> {
         .max_zip_expanded_bytes
         .min(limits.max_decoded_document_bytes)
         .saturating_add(1);
-    member
-        .take(read_limit)
-        .read_to_end(&mut decoded)
-        .map_err(|_| Error::new(ErrorCode::InvalidZip, "cannot expand ZIP member"))?;
+    let method = member.compression();
+    let read = member.take(read_limit).read_to_end(&mut decoded);
+    if read.is_err() {
+        // The zip crate stops a member as soon as it expands past its declared
+        // uncompressed size, so the decoded length alone no longer shows how
+        // far a member with forged size fields would have expanded. Measure
+        // the raw stream, under the same bound, so such a member is still
+        // reported against the size and ratio limits it actually breaks.
+        return Err(classify_unreadable_member(
+            &mut archive,
+            method,
+            expanded_size,
+            compressed_size,
+            read_limit,
+            limits,
+        ));
+    }
     if decoded.len() as u64 >= read_limit {
         return Err(Error::new(
             ErrorCode::ZipSizeLimit,
@@ -256,6 +281,61 @@ fn decode_zip(archive_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>, Error> {
         ));
     }
     Ok(decoded)
+}
+
+/// The error for a member whose decompressed stream failed to read.
+///
+/// A member that expands past its declared uncompressed size breaks the
+/// size or ratio limit it would have broken before the zip crate started
+/// enforcing declared sizes; one that stays within the limits but still
+/// disagrees with its header, and every other read failure, is an invalid ZIP.
+fn classify_unreadable_member(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    method: CompressionMethod,
+    declared_size: u64,
+    compressed_size: u64,
+    read_limit: u64,
+    limits: &Limits,
+) -> Error {
+    let invalid = || Error::new(ErrorCode::InvalidZip, "cannot expand ZIP member");
+    let Ok(raw) = archive.by_index_raw(0) else {
+        return invalid();
+    };
+    let measured = match method {
+        CompressionMethod::Stored => count_bytes(raw, read_limit),
+        CompressionMethod::Deflated => count_bytes(DeflateDecoder::new(raw), read_limit),
+        _ => return invalid(),
+    };
+    if measured <= declared_size {
+        return invalid();
+    }
+    if measured >= read_limit {
+        return Error::new(
+            ErrorCode::ZipSizeLimit,
+            "ZIP member exceeded the expanded-size limit while reading",
+        );
+    }
+    if exceeds_ratio(measured, compressed_size, limits) {
+        return Error::new(
+            ErrorCode::ZipRatioLimit,
+            "ZIP member exceeded the compression-ratio limit while reading",
+        );
+    }
+    invalid()
+}
+
+/// How many bytes `reader` yields before its end, its first error, or
+/// `limit`, whichever comes first.
+fn count_bytes(reader: impl Read, limit: u64) -> u64 {
+    let mut reader = reader.take(limit);
+    let mut buffer = [0u8; 8192];
+    let mut total = 0u64;
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) | Err(_) => return total,
+            Ok(count) => total += count as u64,
+        }
+    }
 }
 
 fn exceeds_ratio(expanded: u64, compressed: u64, limits: &Limits) -> bool {

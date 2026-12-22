@@ -32,6 +32,9 @@ der = { version = "0.7.10", features = ["alloc", "derive", "oid"] }
 # under `--allow-legacy-ciphers`; it is never accepted by default.
 des = "0.8.1"
 encoding_rs = "0.8.40"
+# Raw DEFLATE decoding, used only to measure how far a ZIP member with forged
+# size fields expands (zip stops at the declared size). Same backend zip uses.
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
 # HMAC-SHA-256, used only to derive the deterministic synthetic
 # content-encryption key PKCS#1 v1.5 implicit rejection substitutes for an
 # unusable padding block (`openszigno-core`'s `decrypt/keytrans.rs`).
@@ -74,7 +77,7 @@ unicode-normalization = "0.1"
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 x509-cert = "0.2.5"
 zeroize = "1.8.1"
-zip = { version = "8.1.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.7.3", default-features = false, features = ["deflate"] }
 
 # Test-only RSA key generation is bignum arithmetic, which is roughly fifty
 # times slower unoptimized. Optimizing just these two dependencies keeps the

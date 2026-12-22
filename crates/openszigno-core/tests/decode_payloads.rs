@@ -375,3 +375,76 @@ fn a_member_whose_local_header_is_corrupt_is_an_invalid_zip() {
         ErrorCode::InvalidZip
     );
 }
+
+/// Bytes that DEFLATE cannot shrink, so a member's compression ratio stays
+/// near one and only the declared sizes are under test.
+fn incompressible(len: usize) -> Vec<u8> {
+    let mut state = 0x9e37_79b9_u32;
+    (0..len)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state.to_le_bytes()[0]
+        })
+        .collect()
+}
+
+#[test]
+fn a_stored_member_that_outgrows_its_declared_size_is_stopped_by_the_size_limit() {
+    let contents = incompressible(2048);
+    let mut archive = single_member_zip("payload.bin", &contents, stored());
+    forge_zip_sizes(&mut archive, None, Some(512));
+    let limits = Limits {
+        max_zip_expanded_bytes: 1024,
+        max_zip_compression_ratio: u64::MAX,
+        ..Limits::default()
+    };
+    assert_eq!(
+        decode_error_with(&zip_dossier(&archive, 512), &limits),
+        ErrorCode::ZipSizeLimit
+    );
+}
+
+#[test]
+fn a_member_that_outgrows_its_declared_size_within_every_limit_is_an_invalid_zip() {
+    // The real expansion breaks neither the size nor the ratio limit, but the
+    // member still disagrees with its own header, so it is not decoded.
+    let contents = incompressible(4096);
+    let mut archive = single_member_zip("payload.bin", &contents, deflated());
+    forge_zip_sizes(&mut archive, None, Some(1024));
+    assert_eq!(
+        decode_error(&zip_dossier(&archive, 1024)),
+        ErrorCode::InvalidZip
+    );
+}
+
+#[test]
+fn a_member_with_a_corrupt_deflate_stream_is_an_invalid_zip() {
+    let contents = b"payload bytes ".repeat(64);
+    let mut archive = single_member_zip("payload.txt", &contents, deflated());
+    let name_len = u16::from_le_bytes([archive[26], archive[27]]) as usize;
+    let extra_len = u16::from_le_bytes([archive[28], archive[29]]) as usize;
+    // A final block of the reserved type 3 is never valid DEFLATE.
+    archive[30 + name_len + extra_len] = 0xff;
+    assert_eq!(
+        decode_error(&zip_dossier(&archive, contents.len() as u64)),
+        ErrorCode::InvalidZip
+    );
+}
+
+#[test]
+fn a_member_whose_checksum_does_not_match_is_an_invalid_zip() {
+    let mut archive = single_member_zip("payload.txt", b"payload", stored());
+    let central = archive
+        .windows(4)
+        .position(|window| window == b"PK\x01\x02")
+        .expect("central directory is present");
+    for offset in [14, central + 16] {
+        archive[offset] ^= 0xff;
+    }
+    assert_eq!(
+        decode_error(&zip_dossier(&archive, 7)),
+        ErrorCode::InvalidZip
+    );
+}
