@@ -12,7 +12,7 @@ While the project is pre-1.0, the JSON envelope is versioned separately by its
 
 ### Changed
 
-- The `zip` dependency moves from 8.6 to 9.0.5. zip 9 stops reading a
+- The `zip` dependency moves from 8.6 to 9.7.3. zip 9 stops reading a
   compressed-document member as soon as it expands past its declared
   uncompressed size. A member with forged size fields that expands past the
   expanded-size or compression-ratio limit is still reported as
