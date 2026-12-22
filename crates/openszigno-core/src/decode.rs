@@ -200,6 +200,17 @@ fn decode_zip(archive_bytes: &[u8], limits: &Limits) -> Result<Vec<u8>, Error> {
         ),
         _ => Error::new(ErrorCode::InvalidZip, "cannot read ZIP member"),
     })?;
+    // zip 9.1 creates the decompressor lazily, so `by_index` no longer
+    // rejects an unsupported method; the first read would fail instead.
+    if !matches!(
+        member.compression(),
+        CompressionMethod::Stored | CompressionMethod::Deflated
+    ) {
+        return Err(Error::new(
+            ErrorCode::UnsupportedZipMember,
+            "ZIP member uses encryption or an unsupported compression method",
+        ));
+    }
     let enclosed = member
         .enclosed_name()
         .ok_or_else(|| Error::new(ErrorCode::UnsafeZipMember, "ZIP member has an unsafe path"))?;
