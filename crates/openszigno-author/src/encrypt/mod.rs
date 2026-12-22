@@ -31,7 +31,7 @@
 
 mod recipient;
 
-use cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+use cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
 use cms::content_info::{CmsVersion, ContentInfo};
 use cms::enveloped_data::{
     EncryptedContentInfo, EnvelopedData, KeyTransRecipientInfo, RecipientInfo, RecipientInfos,
@@ -115,7 +115,7 @@ pub(crate) fn envelope(plaintext: &[u8], encryption: &Encryption) -> Result<Vec<
 
     let ciphertext = Aes256CbcEnc::new_from_slices(&key, &initialisation_vector)
         .map_err(|_| encrypt_failed())?
-        .encrypt_padded_vec_mut::<Pkcs7>(plaintext);
+        .encrypt_padded_vec::<Pkcs7>(plaintext);
 
     let mut infos = Vec::with_capacity(encryption.recipients.len());
     for recipient in &encryption.recipients {

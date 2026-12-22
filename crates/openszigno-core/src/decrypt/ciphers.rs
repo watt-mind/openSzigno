@@ -7,7 +7,7 @@
 //! unconditionally; DES-EDE3-CBC only when the caller opts in, because it is
 //! weak and is merely what the reference implementation defaulted to.
 
-use cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
+use cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
 use const_oid::ObjectIdentifier;
 
 use crate::Error;
@@ -93,16 +93,16 @@ pub(super) fn decrypt_content(
     let plaintext = match kind {
         CipherKind::Aes128 => Aes128CbcDec::new_from_slices(key, iv)
             .map_err(|_| decrypt_failed())?
-            .decrypt_padded_vec_mut::<Pkcs7>(ciphertext),
+            .decrypt_padded_vec::<Pkcs7>(ciphertext),
         CipherKind::Aes192 => Aes192CbcDec::new_from_slices(key, iv)
             .map_err(|_| decrypt_failed())?
-            .decrypt_padded_vec_mut::<Pkcs7>(ciphertext),
+            .decrypt_padded_vec::<Pkcs7>(ciphertext),
         CipherKind::Aes256 => Aes256CbcDec::new_from_slices(key, iv)
             .map_err(|_| decrypt_failed())?
-            .decrypt_padded_vec_mut::<Pkcs7>(ciphertext),
+            .decrypt_padded_vec::<Pkcs7>(ciphertext),
         CipherKind::TripleDes => TdesCbcDec::new_from_slices(key, iv)
             .map_err(|_| decrypt_failed())?
-            .decrypt_padded_vec_mut::<Pkcs7>(ciphertext),
+            .decrypt_padded_vec::<Pkcs7>(ciphertext),
     };
     plaintext.map_err(|_| decrypt_failed())
 }
