@@ -56,6 +56,12 @@ env:
   # explicitly so the installation method of cargo-fuzz cannot change what
   # the fuzz targets are built for.
   FUZZ_TRIPLE: x86_64-unknown-linux-gnu
+  # Pinned nightly: the floating `nightly` of 2026-12-28 (rustc 1.103.0-nightly,
+  # 543beefeb) fails to compile asn1-rs 0.7.2 (E0308 at asn1_types/oid.rs:258),
+  # turning every target red. 2026-12-27 is the last nightly known to build.
+  # Drop the pin (back to `nightly`) once asn1-rs ships a fix or a newer
+  # nightly compiles it.
+  FUZZ_NIGHTLY: nightly-2026-12-27
 
 jobs:
   plan:
@@ -99,7 +105,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable branch @ 2026-09-03
         with:
-          toolchain: nightly
+          toolchain: ${{ env.FUZZ_NIGHTLY }}
           targets: x86_64-unknown-linux-gnu
           # Not needed by a default `cargo fuzz build`, but cargo-fuzz's
           # `--build-std` and `--careful` modes pass `-Z build-std`, which
@@ -120,7 +126,7 @@ jobs:
           FUZZ_TARGET: ${{ matrix.target }}
         run: |
           set +e
-          cargo +nightly fuzz build --target "$FUZZ_TRIPLE" "$FUZZ_TARGET"
+          cargo "+$FUZZ_NIGHTLY" fuzz build --target "$FUZZ_TRIPLE" "$FUZZ_TARGET"
           echo "status=$?" >> "$GITHUB_OUTPUT"
         shell: bash
       - name: Record the build failure
@@ -150,7 +156,7 @@ jobs:
           FUZZ_TARGET: ${{ matrix.target }}
         run: |
           set +e
-          cargo +nightly fuzz run --target "$FUZZ_TRIPLE" "$FUZZ_TARGET" -- \
+          cargo "+$FUZZ_NIGHTLY" fuzz run --target "$FUZZ_TRIPLE" "$FUZZ_TARGET" -- \
             -max_total_time="$FUZZ_SECONDS" -jobs=1
           echo "status=$?" >> "$GITHUB_OUTPUT"
         shell: bash
